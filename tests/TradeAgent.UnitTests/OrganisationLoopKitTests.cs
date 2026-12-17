@@ -74,18 +74,35 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
     /// tool runs with the PATH that cell's own policy names and nothing else of the process's environment. The same turn in a real
     /// cell, on the pinned codex, is <c>CellLinuxTests.An_executor_runs_a_kit_tool_by_name_in_its_cell_and_delivers_what_it_said</c>.</para>
     ///
+    /// <para><b>With a kit of 300 tools no canon can name them</b> (<see cref="LargeFixtureKit"/>), and the same arrows are walked on one more read: the
+    /// division's head is told by its canon of <c>kit_index</c>, finds the tool in its own words, and names it in the mandate it gives; the team's head and
+    /// the executor each read that name in the mandate they hold and nowhere else. RED before it: the head stopped at its first step with code 4 — its canon
+    /// said the kit held too many tools to name, and named nothing that would say which.</para>
+    ///
     /// <para>RED at base: the division's head stopped at its first step with code 4 — its canon never said it cannot run the kit. With the canon's
     /// steps taken out of the scripts, the team's head stopped at its second turn: <c>"unmatched":"trade mandate assign {prompt:`(pos-[0-9a-f]+)`, an
     /// executor in the team} …"</c> — no packet of its own ever named the executor the head above had hired for it.</para>
     /// </summary>
-    [Fact]
-    public async Task A_question_that_needs_the_kit_reaches_an_executor_and_its_answer_comes_back_to_the_chief()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_question_that_needs_the_kit_reaches_an_executor_and_its_answer_comes_back_to_the_chief(bool large)
     {
-        var kit = InstallKit();
+        var kit = large ? LargeFixtureKit.Installed(null) : InstallKit();
+        // WHAT EACH SEAT IS TOLD THE TOOL'S NAME BY: a canon that has room for it, or the read that head makes and then the mandates it and the next one give.
+        string[] told = large
+            ? ["write trading/why.txt {canon:(run none of it from this seat)} {canon:too many to name here: `(kit_index)\\(words: <words>\\)`}",
+               "trade kit index \"the sum of the squares of two numbers\""]
+            : ["write trading/why.txt {canon:(run none of it from this seat)} {canon:`(fixture-sum-of-squares[^`]*)`}"];
+        var found = large ? "the kit tool named {out:\"kind\":\\s*\"tool\",\\s*\"name\":\\s*\"([^\"]+)\"}" : "the kit's own tool";
+        const string mine = "trade mandate show {prompt:mandate-owed: `(man-[0-9a-f]+)`}", inIt = "{out:the kit tool named ([^ ]+)}";
+        string[] readMine = large ? [mine] : [];
+        var named = large ? $"the kit tool named {inIt}" : "the kit's tool";
+        var run = large ? inIt : "{canon:on your PATH, run by name:\\s+- `([^`]+)`}";
         try
         {
             var book = Path.Combine(TestEnv.Home, $"kit-paper-{Guid.NewGuid():n}.db");
-            await using var life = await PuppetLife.Begin("kit", seed: db => ThinkingSeatsTests.ProveCell(db), seatClass: SeatClasses.Broker,
+            await using var life = await PuppetLife.Begin(large ? "kit-large" : "kit", seed: db => ThinkingSeatsTests.ProveCell(db), seatClass: SeatClasses.Broker,
                 seatClasses: new Dictionary<string, string> { [CouncilRoles.Operations] = SeatClasses.Cli, [CouncilRoles.Research] = SeatClasses.Cli },
                 settings: s => s.SelectedAccountId = PaperConnector.TheAccount, connector: PaperVenue(book), billingClass: BillingClasses.Plan);
             var db = life.Host.Db;
@@ -121,10 +138,10 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
             // ---- THE DIVISION'S HEAD: told of the kit, and that it runs none of it here; it staffs a team and passes the question on.
             life.Script(head,
             [
-                "write trading/why.txt {canon:(run none of it from this seat)} {canon:`(fixture-sum-of-squares[^`]*)`}",
+                .. told,
                 $"trade org charter team 0.25 \"a team to compute it\" --forecasts {Forecasts()} --collapse-by {collapse}",
                 $"trade org hire {{out:\"unit\":\\s*\"(unit-[0-9a-f]+)\"}} \"a head for the team\" --head true --forecasts {Forecasts()}",
-                Assign("{out:\"position\":\\s*\"(pos-[0-9a-f]+)\"}", "the sum of the squares of 3 and 4, then of 5 and 12, from the kit's own tool", "3"),
+                Assign("{out:\"position\":\\s*\"(pos-[0-9a-f]+)\"}", $"the sum of the squares of 3 and 4, then of 5 and 12, from {found} and no other", "3"),
                 "signal head-asked", "await head-go", .. tokens, "final Asked the team."
             ],
             // THE TEAM'S HEAD ESCALATED: what it lacks is this head's to hire, and the unit to hire into is on this head's own view of the chart.
@@ -152,13 +169,13 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
                 $"trade escalation raise \"{lacks}\" --mandate {owed}", .. tokens, "final Escalated: the team has no executor."
             ],
             [
-                Assign("{prompt:`(pos-[0-9a-f]+)`, an executor in the team}", "run the kit's tool on 3 and 4 and say what it answered", "1"),
+                .. readMine, Assign("{prompt:`(pos-[0-9a-f]+)`, an executor in the team}", $"run {named} on 3 and 4 and say what it answered", "1"),
                 .. tokens, "final Asked the executor."
             ],
             // EACH ANSWER ARRIVES IN A PACKET OF ITS OWN; the first is judged and the executor asked again, so the seat is not left idle.
             [
                 "trade mandate accept {prompt:Delivery `([0-9a-f]+)`}", $"write trading/first.txt {answer}",
-                Assign("{prompt:Delivery `[0-9a-f]+` on mandate `man-[0-9a-f]+` from `(pos-[0-9a-f]+)`}", "run the kit's tool on 5 and 12 and say what it answered", "1"),
+                .. readMine, Assign("{prompt:Delivery `[0-9a-f]+` on mandate `man-[0-9a-f]+` from `(pos-[0-9a-f]+)`}", $"run {named} on 5 and 12 and say what it answered", "1"),
                 .. tokens, "final Asked again."
             ],
             [
@@ -183,7 +200,7 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
 
             string[] Runs(int a, int b) =>
             [
-                $"on-path \"{path}\" {{canon:on your PATH, run by name:\\s+- `([^`]+)`}} {a} {b}",
+                .. readMine, $"on-path \"{path}\" {run} {a} {b}",
                 $"trade mandate deliver {owed} \"The kit's tool answered: {{out:(sum of squares: [0-9]+)}}\"", .. tokens, "final Delivered."
             ];
             life.Script(executor, ["write trading/waiting.txt nothing is asked of me yet", .. tokens, "final Nothing is asked of me yet."], Runs(3, 4), Runs(5, 12));
@@ -205,9 +222,16 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
             foreach (var (turn, said) in new[] { (2, "sum of squares: 25"), (3, "sum of squares: 169") })
             {
                 var ran = Assert.Single(life.Log(executor, turn), s => (string?)s["step"] == "on-path");
-                Assert.Equal((KitToolFile, said), ((string?)ran["args"]![0], ((string?)ran["stdout"])!.Trim()));
+                Assert.Equal((large ? LargeFixtureKit.Tool : KitToolFile, said), ((string?)ran["args"]![0], ((string?)ran["stdout"])!.Trim()));
             }
             var work = org.MandatesOf(executor);
+            if (large)
+            {
+                // THE NAME IN EVERY MANDATE BELOW THE CHIEF'S IS THE ONE THE HEAD READ: no canon of theirs held it, and the chief, who read nothing, named none.
+                Assert.DoesNotContain(LargeFixtureKit.Tool, Assert.Single(org.MandatesOf(head), m => m.Holder == head).Objective, StringComparison.Ordinal);
+                Assert.All(work.Append(Assert.Single(org.MandatesOf(lead), m => m.Holder == lead)), m => Assert.Contains(LargeFixtureKit.Tool, m.Objective, StringComparison.Ordinal));
+                Assert.Contains(LargeFixtureKit.ToolDescription, Said(Assert.Single(TradeSteps(life, head, 1), s => ((string?)s["args"]?[0]) == "kit")), StringComparison.Ordinal);
+            }
             Assert.Equal(2, work.Count);
             Assert.All(work, m => Assert.Equal((lead, MandateEventKind.Accepted), (m.Decider, org.MandateStatus(m.Id))));
             Assert.Equal(work.Select(m => m.Id).Order(StringComparer.Ordinal), life.AttemptsOf(executor).Skip(1).Select(a => a.MandateId!).Order(StringComparer.Ordinal));

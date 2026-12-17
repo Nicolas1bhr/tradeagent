@@ -30,8 +30,8 @@ public static class HomeCanons
         public string Folder { get; } = folder;
         public string HomeDir { get; } = homeDir;
 
-        /// <summary>Each canon file the start wrote here, by its path in the home: its text without the kit, and its runtime class.</summary>
-        public readonly Dictionary<string, (string Plain, RuntimeClass Runtime)> Canons = new(StringComparer.Ordinal);
+        /// <summary>Each canon file the start wrote here, by its path in the home: its text without the kit, and the reach it was rendered for.</summary>
+        public readonly Dictionary<string, (string Plain, AgentReach Reach)> Canons = new(StringComparer.Ordinal);
 
         public int Turns;
         public bool Pending;
@@ -46,14 +46,14 @@ public static class HomeCanons
 
     /// <summary>
     /// A start wrote <paramref name="relPath"/> into the home at <paramref name="folder"/>: <paramref name="plain"/> is that canon without the
-    /// kit's part, for <paramref name="runtime"/>. A change still waiting for this home is dropped: the start wrote the kit as it is now.
+    /// kit's part, for <paramref name="reach"/>. A change still waiting for this home is dropped: the start wrote the kit as it is now.
     /// </summary>
-    internal static void Wrote(AppFileManifest files, string folder, string homeDir, string relPath, string plain, RuntimeClass runtime)
+    internal static void Wrote(AppFileManifest files, string folder, string homeDir, string relPath, string plain, AgentReach reach)
     {
         var home = Of(files).GetOrAdd(Key(folder), k => new Home(files, k, homeDir));
         lock (home.Gate)
         {
-            home.Canons[relPath] = (plain, runtime);
+            home.Canons[relPath] = (plain, reach);
             home.Pending = false;
             home.PendingKit = null;
         }
@@ -145,9 +145,9 @@ public static class HomeCanons
     /// <summary>Each canon file of the home with <paramref name="kit"/>'s part: replaced whole, then kept as the app's. Under the home's gate.</summary>
     static void Apply(Home home, Kit.View? kit)
     {
-        foreach (var (relPath, (plain, runtime)) in home.Canons)
+        foreach (var (relPath, (plain, reach)) in home.Canons)
         {
-            var text = Canon.WithKit(plain, kit, runtime);
+            var text = Canon.WithKit(plain, kit, reach);
             Replace(home.Folder, relPath, Encoding.UTF8.GetBytes(text));
             home.Files.Keep(home.HomeDir, relPath, text, home.Folder);
         }

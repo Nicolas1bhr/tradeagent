@@ -2824,6 +2824,12 @@ public sealed partial class TradingGateway : IAsyncDisposable
     public Func<string, SeatFacts?>? SeatFactsOf { get; set; }
 
     /// <summary>
+    /// THE OWNER'S KIT AS IT MAY BE GRANTED NOW (<see cref="Kit.Current"/>, the one reader of it): what <c>kit-index</c> searches, read at each
+    /// ask. The app's own installed kit unless a test hands its throwaway home's.
+    /// </summary>
+    public Func<Kit.State> InstalledKit { get; set; } = () => Kit.Current();
+
+    /// <summary>
     /// THE BILLING CLASS A POSITION'S SEAT IS HELD TO NOW (<c>plan</c>, <c>key</c> or <c>unknown</c>), as the host's meter reads it
     /// (<c>U-org-verbs-e</c>, fix pass 2): which ceilings an AI tilt judges that seated position in (<see cref="BillingClasses.CeilingsOf"/>)
     /// — its own, never the calling head's. Null, or a null answer, is unread — the tilt is refused, never guessed.

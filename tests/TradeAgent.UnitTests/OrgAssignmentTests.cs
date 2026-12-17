@@ -241,7 +241,8 @@ public partial class OrgAssignmentTests
                          Frame(Ops.MandateRescope, ("mandate", held), ("why", "w"), ("goal", "g"), ("kind", MandateKind.Exploration),
                              ("due", Due.ToString("O")), ("allocation", 1m)),
                          Frame(Ops.MandatePropose, ("mandate", held), ("claim", "c")),
-                         Frame(Ops.OrgShow)
+                         Frame(Ops.OrgShow),
+                         Frame(Ops.KitIndex, ("words", "w"))       // U-kit-reach: a read on org-show's own path, so behind its gate
                      })
             {
                 var refused = await server.CallAsync(frame, caller, Launch(db, caller, SeatClasses.Cli));
@@ -350,7 +351,8 @@ public partial class OrgAssignmentTests
         // O5b (U-org-decisions, RULED Q1) JOINS IT: decision-*, forecast-*, escalation-*, lateral-* are organisation verbs too.
         // O6 PART A (U-org-verbs-a) JOINS IT: org-show, the first org-* verb.
         // U-board-alive JOINS IT: petition-file, a position's petition to the security board — never a board-* name (those are the board's own).
-        string[] families = ["Mandate", "Decision", "Forecast", "Escalation", "Lateral", "Org", "Petition"];
+        // U-kit-reach JOINS IT: kit-index, a position's read of the owner's installed kit by words.
+        string[] families = ["Mandate", "Decision", "Forecast", "Escalation", "Lateral", "Org", "Petition", "Kit"];
         bool Organisational(System.Reflection.FieldInfo f) => families.Any(p => f.Name.StartsWith(p, StringComparison.Ordinal));
         var organisation = fields.Where(Organisational)
             .Select(f => (string)f.GetRawConstantValue()!).ToHashSet(StringComparer.Ordinal);

@@ -68,7 +68,7 @@ public class KitTests
         Assert.Empty(view.Index.Tools);
         Assert.Equal(view.Hash, Kit.Current(home).Installed!.Hash);
         // AN EMPTY KIT IS NAMED IN NO CANON: a home without skills or tools reads the canon it read before.
-        Assert.Equal("", Canon.KitPart(view, RuntimeClass.Cell));
+        Assert.Equal("", Canon.KitPart(view, Seat(RuntimeClass.Cell)));
     }
 
     [Fact]
@@ -511,21 +511,24 @@ public class KitTests
 
     // ---- what the canon names ------------------------------------------------------------------------------------------------------
 
+    /// <summary>The reach of an organisation position's seat on one runtime: what its canon is written for.</summary>
+    static AgentReach Seat(RuntimeClass runtime) => AgentReach.For("pos-5c1e2d9a", runtime);
+
     [Fact]
     public void The_canon_names_what_the_kit_holds_from_its_index_by_what_each_seat_can_reach()
     {
         var home = NewHome();
         var (view, _) = Kit.Install(Fixture(Source(home), ["alpha"], ["beta"]), home);
-        var cell = Canon.KitPart(view, RuntimeClass.Cell);
+        var cell = Canon.KitPart(view, Seat(RuntimeClass.Cell));
         Assert.Contains($"`alpha` — the fixture alpha — `{view!.SkillPath("alpha")}`", cell, StringComparison.Ordinal);
         Assert.Contains("on your PATH, run by name", cell, StringComparison.Ordinal);
         Assert.Contains("`beta` — the fixture beta", cell, StringComparison.Ordinal);
         Assert.Contains(view.Hash[..12], cell, StringComparison.Ordinal);
-        Assert.Contains($"`{view.ToolPath("beta")}`", Canon.KitPart(view, RuntimeClass.Cli), StringComparison.Ordinal);
-        var broker = Canon.KitPart(view, RuntimeClass.Broker);
+        Assert.Contains($"`{view.ToolPath("beta")}`", Canon.KitPart(view, Seat(RuntimeClass.Cli)), StringComparison.Ordinal);
+        var broker = Canon.KitPart(view, Seat(RuntimeClass.Broker));
         Assert.Contains("Every executor's cell holds it", broker, StringComparison.Ordinal);
         Assert.DoesNotContain(view.Dir, broker, StringComparison.Ordinal);
-        Assert.Equal("", Canon.KitPart(null, RuntimeClass.Cell));
+        Assert.Equal("", Canon.KitPart(null, Seat(RuntimeClass.Cell)));
     }
 
     /// <summary>
@@ -542,7 +545,7 @@ public class KitTests
         var (view, _) = Kit.Install(Fixture(Source(home), ["alpha"], ["beta"]), home);
         foreach (var runtime in new[] { RuntimeClass.Broker, RuntimeClass.Harness })
         {
-            var part = Canon.KitPart(view, runtime);
+            var part = Canon.KitPart(view, Seat(runtime));
             Assert.Contains("You can run none of it from this seat", part, StringComparison.Ordinal);
             Assert.Contains("comes back in that executor's delivery", part, StringComparison.Ordinal);
             Assert.Contains("`beta` — the fixture beta", part, StringComparison.Ordinal);
@@ -551,7 +554,7 @@ public class KitTests
             Assert.DoesNotContain(Kit.IndexFile, part, StringComparison.Ordinal);
         }
         foreach (var runtime in new[] { RuntimeClass.Cell, RuntimeClass.Cli })
-            Assert.DoesNotContain("You can run none of it", Canon.KitPart(view, runtime), StringComparison.Ordinal);
+            Assert.DoesNotContain("You can run none of it", Canon.KitPart(view, Seat(runtime)), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -570,11 +573,75 @@ public class KitTests
         File.WriteAllText(index, File.ReadAllText(index).Replace("the fixture ", longer + " ", StringComparison.Ordinal));
         var (view, refusal) = Kit.Install(src, home);
         Assert.Null(refusal);
-        var part = Canon.KitPart(view, RuntimeClass.Broker);
+        var part = Canon.KitPart(view, Seat(RuntimeClass.Broker));
         Assert.InRange(Encoding.UTF8.GetByteCount(part), Canon.KitPartMaxBytes, Canon.KitPartBrokerMaxBytes);
         foreach (var tool in tools) Assert.Contains($"`{tool}` — measures measures", part, StringComparison.Ordinal);
         Assert.Contains("measures…", part, StringComparison.Ordinal);
         Assert.DoesNotContain(longer, part, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// WHERE A KIT IS TOO LARGE TO DESCRIBE, THE DECIDING SEAT IS TOLD THE READ THAT HAS IT ALL, AS IT CALLS IT, AND ONLY IF IT HAS IT (<c>U-kit-reach</c>): with
+    /// 300 tools a broker seat's part names none of them and says <c>kit_index</c> finds them by words; with a kit that is named but not
+    /// described whole it says so too; with one described whole it says nothing of it, for there is nothing more to read. A seat whose reach carries
+    /// no such verb — the harness, or a broker seat served without it — is never told of it, and a cell, which opens the index itself, is pointed there.
+    /// <para>RED at base: "It holds 300 tools …, too many to name here: an executor can read you their list." — a seat that knew no name to ask for.
+    /// Mutant watched red: the verb named whatever the reach carries.</para>
+    /// </summary>
+    [Fact]
+    public void A_kit_too_large_to_describe_names_the_read_that_finds_its_tools_to_a_seat_that_has_it()
+    {
+        const string call = "`kit_index(words: <words>)`";
+        var large = LargeFixtureKit.Installed(NewHome());
+        var broker = Seat(RuntimeClass.Broker);
+        var part = Canon.KitPart(large, broker);
+        Assert.Contains($"too many to name here: {call} finds them by words and says what each is for", part, StringComparison.Ordinal);
+        Assert.DoesNotContain(LargeFixtureKit.Tool, part, StringComparison.Ordinal);
+        Assert.True(Encoding.UTF8.GetByteCount(part) <= Canon.KitPartBound(RuntimeClass.Broker));
+
+        var home = NewHome();
+        var (named, _) = Kit.Install(Fixture(Source(home), [], [.. Enumerable.Range(0, 70).Select(i => $"tool-{i:00}-with-a-longer-name")]), home);
+        var names = Canon.KitPart(named, broker);
+        Assert.Contains("`tool-69-with-a-longer-name`", names, StringComparison.Ordinal);
+        Assert.Contains($"Not every one is described whole here: {call}", names, StringComparison.Ordinal);
+
+        var small = NewHome();
+        var (whole, _) = Kit.Install(Fixture(Source(small), ["alpha"], ["beta"]), small);
+        Assert.DoesNotContain("kit_index", Canon.KitPart(whole, broker), StringComparison.Ordinal);
+
+        foreach (var without in new[] { Seat(RuntimeClass.Harness), broker with { Verbs = [.. broker.Verbs.Where(v => v.Op != Ops.KitIndex)] } })
+            foreach (var kit in new[] { large, named })
+                Assert.DoesNotContain("kit_index", Canon.KitPart(kit, without), StringComparison.Ordinal);
+        Assert.DoesNotContain("kit_index", Canon.KitPart(large, Seat(RuntimeClass.Cell)), StringComparison.Ordinal);
+        Assert.Contains(Kit.IndexFile, Canon.KitPart(large, Seat(RuntimeClass.Cell)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// THE SEARCH ITSELF (<see cref="Kit.Lookup"/>): the entry that holds every telling word comes before those that hold one; a word finds a longer and a
+    /// shorter form of itself; a word most entries hold chooses none, is said, and orders what the others found, and it chooses only when nothing else was asked; a word no entry
+    /// holds is said; no words is the index in its own order, the tools and then the skills; ties keep that order.
+    /// </summary>
+    [Fact]
+    public void Words_find_the_entry_that_says_the_most_of_them_first()
+    {
+        static Kit.Entry E(string name, string what) => new(name, what);
+        var index = new Kit.Index("k", Tools:
+            [E("add", "the sum of a list of numbers"), E("root", "the square root of one of the numbers"), E("sos", "the sum of the squares of two numbers"),
+             E("plot", "the picture of a series")], Skills: [E("add", "when to trust the numbers of a sum")]);
+        string[] Ids(string? words) => [.. Kit.Lookup(index, words).Entries.Select(e => e.Id)];
+
+        Assert.Equal(["tool:add", "tool:root", "tool:sos", "tool:plot", "skill:add"], Ids(null));
+        Assert.Equal(Ids(null), Ids("  * "));
+        Assert.Equal(["tool:sos", "tool:root"], Ids("sum of squares"));           // "sum" is in most of them: it chose neither, and put the right one first
+        Assert.Equal(["tool:root"], Ids("SQUARED?"));                             // it finds "square", and not "squares"
+        Assert.Equal(["tool:add", "tool:sos", "skill:add"], Ids("sums"));
+        Assert.Equal(["tool:plot"], Ids("pictures"));
+        var asked = Kit.Lookup(index, "the numbers of a regression");
+        Assert.Equal(["regression"], asked.Nowhere);
+        Assert.Equal(5, asked.Entries.Count);
+        Assert.Empty(asked.Everywhere);
+        Assert.Equal(["the", "of"], Kit.Lookup(index, "the squares of").Everywhere);
+        Assert.Empty(Kit.Lookup(index, "regression").Entries);
     }
 
     [Fact]
@@ -586,7 +653,7 @@ public class KitTests
         Assert.Null(refusal);
         foreach (var runtime in Enum.GetValues<RuntimeClass>())
         {
-            var part = Canon.KitPart(view, runtime);
+            var part = Canon.KitPart(view, Seat(runtime));
             Assert.True(Encoding.UTF8.GetByteCount(part) <= Canon.KitPartBound(runtime), $"{runtime}: {Encoding.UTF8.GetByteCount(part)} bytes");
             Assert.Contains("120 skills", part, StringComparison.Ordinal);
         }

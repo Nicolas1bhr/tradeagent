@@ -121,6 +121,59 @@ public static class Kit
         return (new Index(wire.Name.Trim(), skills, tools), null);
     }
 
+    // ---- finding in the index (U-kit-reach) -----------------------------------------------------------------------------------
+
+    /// <summary>What an index entry is, in a word a seat reads.</summary>
+    public const string ToolKind = "tool", SkillKind = "skill";
+
+    /// <summary>One entry with what it is. <see cref="Id"/> names it among the others: a tool and a skill may share a name.</summary>
+    public sealed record Found(string Kind, Entry Entry)
+    {
+        public string Id => $"{Kind}:{Entry.Name}";
+    }
+
+    /// <summary>
+    /// WHAT A SEARCH OF THE INDEX ANSWERS: the entries, best first; the words no entry holds; and the words most of the entries hold, which
+    /// chose none of them and only helped to order what the others found. Neither is left unsaid: a caller that reads its one telling word in the
+    /// first knows to try another.
+    /// </summary>
+    public sealed record Search(IReadOnlyList<Found> Entries, IReadOnlyList<string> Nowhere, IReadOnlyList<string> Everywhere);
+
+    static readonly Regex WordRule = new(@"[\p{L}\p{Nd}]+", RegexOptions.CultureInvariant);
+
+    static List<string> WordsOf(string? text) =>
+        [.. WordRule.Matches((text ?? "").ToLowerInvariant()).Select(m => m.Value).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// FINDS ENTRIES OF A CHECKED INDEX BY WORDS, over each one's name and description alone: those that hold at least one word that most entries do
+    /// not, the ones that hold the most and the rarest words first (each word weighs the logarithm of the entries over those that hold it, the
+    /// textbook inverse document frequency), ties in the index's order. A word of three letters or more also finds a longer form of itself, a
+    /// shorter one of at least four, and its own singular. No words: every entry, the tools and then the skills, each in the index's order.
+    /// Pure: it reads no file.
+    /// </summary>
+    public static Search Lookup(Index index, string? words)
+    {
+        Found[] all = [.. index.Tools.Select(e => new Found(ToolKind, e)), .. index.Skills.Select(e => new Found(SkillKind, e))];
+        var asked = WordsOf(words);
+        if (asked.Count == 0) return new Search(all, [], []);
+        var held = all.Select(f => WordsOf($"{f.Entry.Name} {f.Entry.Description}")).ToList();
+        var holders = asked.ToDictionary(w => w, w => held.Count(h => h.Any(t => Says(t, w))), StringComparer.Ordinal);
+        var known = asked.Where(w => holders[w] > 0).ToList();
+        // A WORD MOST ENTRIES HOLD ("of", "the") FINDS EVERYTHING, so it decides only where nothing else was asked.
+        var telling = known.Where(w => holders[w] * 2 <= all.Length).ToList();
+        var used = telling.Count > 0 ? telling : known;
+        var found = all.Zip(held, (entry, has) => (entry, has))
+            .Where(x => used.Any(w => x.has.Any(t => Says(t, w))))
+            .OrderByDescending(x => known.Where(w => x.has.Any(t => Says(t, w))).Sum(w => Math.Log((double)all.Length / holders[w])))
+            .Select(x => x.entry);
+        return new Search([.. found], [.. asked.Except(known)], [.. known.Except(used)]);
+
+        static bool Says(string held, string asked) =>
+            held == asked || asked.Length >= 3 && held.StartsWith(asked, StringComparison.Ordinal)
+                          || held.Length >= 4 && asked.StartsWith(held, StringComparison.Ordinal)
+                          || asked.Length == held.Length + 1 && asked[^1] == 's' && asked.StartsWith(held, StringComparison.Ordinal);
+    }
+
     // ---- the installed kit ----------------------------------------------------------------------------------------------------
 
     /// <summary>

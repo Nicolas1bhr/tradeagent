@@ -972,6 +972,18 @@ public static class GatewaySchema
             + "TradeAgent chose (null: the owner), the mandate, the reason as written and every head passed over and why. At most "
             + $"{GatewayPipeServer.OrgListMax} and {Core.Db.ResearchLedger.MaxReadBytes:N0} bytes a call; 'more' says it stopped.",
             [new("before", "string", false, "An escalation id: serve only those before it — an answer's 'next_before'.")]),
+        new(Core.Ops.KitIndex, "trade kit index [<words>] [--after E]", false,
+            "FIND WHAT THE OWNER'S INSTALLED KIT HOLDS, BY WORDS — a READ of its index: each tool and skill with its name, its kind and the one "
+            + "line that says what it is for, the best match first. The kit's tools run in an executor's sealed workspace alone, so this is where a "
+            + "seat with no shell reads which of them answers its question, and by what name to ask for it. With no 'words' it goes through the "
+            + "whole index, the tools and then the skills. It says which of your words no entry holds, and which most of them hold and so chose "
+            + $"none. At most {GatewayPipeServer.OrgListMax} entries and {Core.Db.ResearchLedger.MaxReadBytes:N0} bytes a call; when 'more' "
+            + "is true the list is cut — 'cut' says so — and 'after' set to its 'next_after', with the same words, continues it exactly. It names "
+            + "no path and no file's contents, runs nothing and writes nothing, and says so when no kit is installed.",
+            [
+                new("words", "string", false, $"What you need, in a few words: at most {GatewayPipeServer.KitWordsMax} characters. Left out, or holding no word: every entry."),
+                new("after", "string", false, "An answer's 'next_after': serve only what comes after it, for the same words.")
+            ]),
         new(Core.Ops.PetitionFile, "trade petition file <intent> <rationale>", false,
             "PETITION THE SECURITY BOARD, AS A POSITION: name the change you want to the policy in force ('intent': a JSON list of "
             + "changes, each {\"field\", \"from\", \"to\"}, every 'from' the value in force — a limit, an allowance, the paper "

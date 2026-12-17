@@ -344,6 +344,15 @@ public static class Ops
     /// </summary>
     public const string PetitionFile = "petition-file";
 
+    /// <summary>
+    /// A POSITION FINDS, BY WORDS, WHAT THE OWNER'S INSTALLED KIT HOLDS (<c>U-kit-reach</c>): each tool's and skill's name, kind and one-line
+    /// description, from the kit's checked index and nothing else. The seats that decide the work have no shell and open no file, and a canon
+    /// cannot name hundreds of tools; this is where they read which one answers their question before they ask an executor. On the authority
+    /// path of <see cref="OrgShow"/>: an active position, on a seat whose recorded assurance carries the organisation's verbs. A READ: it runs
+    /// nothing, names no path and writes nothing. NOT in <see cref="Mutating"/>.
+    /// </summary>
+    public const string KitIndex = "kit-index";
+
     /// <summary>Every board verb this build serves.</summary>
     public static readonly string[] Board = [BoardNarrow, BoardPropose, BoardDecide, BoardList, BoardShow, BoardPowerPropose];
 
@@ -352,12 +361,12 @@ public static class Ops
     /// <summary>
     /// Every organisation verb this build serves (<see cref="MandateAssign"/>, <see cref="DecisionRecord"/>; <c>U-org-verbs-a</c>:
     /// <see cref="MandateRescope"/>, <see cref="MandatePropose"/>, <see cref="OrgShow"/>; <c>U-org-verbs-c</c>: <see cref="OrgCharter"/>,
-    /// <see cref="OrgHire"/>).
+    /// <see cref="OrgHire"/>; <c>U-kit-reach</c>: <see cref="KitIndex"/>).
     /// </summary>
     public static readonly string[] Organisation = [MandateAssign, MandateCancel, MandateDeliver, MandateDecline, MandateAccept, MandateReject,
         MandateList, MandateShow, DecisionRecord, DecisionList, DecisionShow, ForecastAdd, EscalationRaise, EscalationList, LateralSend,
         LateralList, MandateRescope, MandatePropose, OrgShow, OrgCharter, OrgHire, OrgRetire, OrgClose, OrgMerge, OrgTilt,
-        OrgReviewAnswer, OrgWake, PetitionFile];
+        OrgReviewAnswer, OrgWake, PetitionFile, KitIndex];
 
     public static bool IsOrganisation(string op) => Organisation.Contains(op);
 

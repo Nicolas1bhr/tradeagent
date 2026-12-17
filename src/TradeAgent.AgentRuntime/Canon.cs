@@ -149,7 +149,7 @@ public static class Canon
     public static CanonRender Render(WorkspaceContext ctx, AgentReach reach)
     {
         var canon = Slots.Render(Template(ctx.Role, ctx.Place), new CanonModel(ctx, reach));
-        return canon with { Text = WithKit(canon.Text, ctx.Kit, reach.Runtime) };
+        return canon with { Text = WithKit(canon.Text, ctx.Kit, reach) };
     }
 
     /// <summary>
@@ -157,9 +157,9 @@ public static class Canon
     /// start (<see cref="Render(WorkspaceContext, AgentReach)"/>) and a kit change between starts (<see cref="HomeCanons.Refresh"/>) use, so
     /// a refreshed canon is byte for byte what the next start would write. No kit (or an empty one): the canon as it is.
     /// </summary>
-    public static string WithKit(string canonWithoutKit, Kit.View? kit, RuntimeClass runtime)
+    public static string WithKit(string canonWithoutKit, Kit.View? kit, AgentReach reach)
     {
-        var part = KitPart(kit, runtime);
+        var part = KitPart(kit, reach);
         return part.Length == 0 ? canonWithoutKit : canonWithoutKit.TrimEnd('\n') + "\n\n" + part;
     }
 
@@ -183,10 +183,13 @@ public static class Canon
     /// the descriptions go, then the names, never the bound.
     ///
     /// <para><b>A seat with no shell is told it can run none of it, and whose seat can</b> (<c>U-kit-reach</c>). It decides the work, so it is
-    /// told what each tool answers — cut shorter before it is dropped — and never a path: it opens none.</para>
+    /// told what each tool answers — cut shorter before it is dropped — and never a path: it opens none. <b>And where not every one is described
+    /// whole, it is told the read that has them all</b> (<see cref="Ops.KitIndex"/>), as this seat calls it and only where its reach carries it:
+    /// a few hundred tools pass any canon's bound, and a seat that knows neither their names nor what they compute cannot ask for one.</para>
     /// </summary>
-    public static string KitPart(Kit.View? kit, RuntimeClass runtime)
+    public static string KitPart(Kit.View? kit, AgentReach reach)
     {
+        var runtime = reach.Runtime;
         if (kit is null || (kit.Index.Skills.Count == 0 && kit.Index.Tools.Count == 0)) return "";
         var head = $"## The owner's head-start kit\n\n`{kit.Index.Name}` — skills and tools the account owner built and installed himself " +
                    $"(kit {kit.Hash[..12]}). It is read-only: nothing you run can change it.";
@@ -196,13 +199,19 @@ public static class Canon
             var mine = $"{head} **You can run none of it from this seat**: you have no shell, so its tools are not among yours and its skills are "
                        + "not files you can open. Every executor's cell holds it, its tools ready to run by name, and what one of them computed "
                        + "comes back in that executor's delivery.";
+            var find = reach.Verb(Ops.KitIndex) is { } verb ? CanonModel.Spelled(runtime, verb, "--words <words>") : null;
             foreach (var most in new[] { Kit.MaxDescription, 120, 60, 0 })
                 if (Told(most) is var told && Fits(told)) return told;
-            return $"{mine} It holds {holds}, too many to name here: an executor can read you their list.\n";
+            return $"{mine} It holds {holds}, too many to name here: "
+                   + (find is null ? "an executor can read you their list.\n"
+                       : $"`{find}` finds them by words and says what each is for, and with no words goes through them all.\n");
 
             string Told(int most)
             {
-                var sb = new StringBuilder(mine).Append('\n');
+                var sb = new StringBuilder(mine);
+                if (most < Kit.MaxDescription && find is not null)
+                    sb.Append(" Not every one is described whole here: `").Append(find).Append("` finds them by words and says what each is for.");
+                sb.Append('\n');
                 foreach (var (what, entries) in new[] { ("Tools an executor runs", kit.Index.Tools), ("Skills an executor reads", kit.Index.Skills) })
                 {
                     if (entries.Count == 0) continue;

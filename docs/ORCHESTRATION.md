@@ -344,7 +344,9 @@ forecasts, kill rules, retry policy, status. A transition is an append-only even
 ### 2.9 The broker, the verbs and the rights matrix
 One authority implementation (Law 8): the organisation's verbs join the gateway's pipe ops under the same grant, and domain handlers still validate.
 - **Every position:** `org show` (its own view — unit, chain, mandates, envelope, and for a head the positions in its unit and in those directly under it,
-  by id, place, status and open mandates; never the watcher or the audit line), its inbox of deliveries and
+  by id, place, status and open mandates; never the watcher or the audit line), `kit index` (what
+  the owner's installed kit holds, by words: names, kinds and descriptions from its checked index, no path and no content — `U-kit-reach`: a seat that
+  decides the work has no shell to open a kit with, and no canon holds hundreds of tools), its inbox of deliveries and
   notes, the ledger (built), `decide` and `forecast` (§ 2.11).
 - **Heads:** `assign` (a leaf mandate into its own subtree), `accept` or `reject` a delivery (a rejection names a failed check or a stated defect),
   `rescope`, `cancel`, `escalate`; service requests to another division's head.

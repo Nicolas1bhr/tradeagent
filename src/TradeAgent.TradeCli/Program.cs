@@ -553,6 +553,18 @@ static (string? Op, Dictionary<string, object> Args) Map(string cmd, List<string
             }
         }
 
+        // `trade kit index [<words>] [--after E]` (U-kit-reach): what the owner's installed kit holds, by words; every word left is one of them.
+        case "kit":
+        {
+            foreach (var (key, value) in flags)
+                if (!key.Equals("request-id", StringComparison.OrdinalIgnoreCase))
+                    a[key.Replace('-', '_')] = value;
+
+            if ((pos.ElementAtOrDefault(0) ?? "").ToLowerInvariant() != "index") return (null, a);
+            Fill(a, pos.Skip(1).ToList(), "words");
+            return (Ops.KitIndex, a);
+        }
+
         // `trade petition file <intent> <rationale>` (U-board-alive): a position's petition to the security board — a record that applies
         // nothing and wakes one active board seat. Every flag is sent on under its own name and the gateway refuses one it does not take.
         case "petition":
