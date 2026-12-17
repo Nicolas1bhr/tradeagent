@@ -523,9 +523,58 @@ public class KitTests
         Assert.Contains(view.Hash[..12], cell, StringComparison.Ordinal);
         Assert.Contains($"`{view.ToolPath("beta")}`", Canon.KitPart(view, RuntimeClass.Cli), StringComparison.Ordinal);
         var broker = Canon.KitPart(view, RuntimeClass.Broker);
-        Assert.Contains("Every executor's cell holds it: skills `alpha`; tools `beta`.", broker, StringComparison.Ordinal);
+        Assert.Contains("Every executor's cell holds it", broker, StringComparison.Ordinal);
         Assert.DoesNotContain(view.Dir, broker, StringComparison.Ordinal);
         Assert.Equal("", Canon.KitPart(null, RuntimeClass.Cell));
+    }
+
+    /// <summary>
+    /// A SEAT WITH NO SHELL IS TOLD PLAINLY THAT IT CAN RUN NONE OF THE KIT, WHOSE SEAT CAN, HOW AN ANSWER REACHES IT, AND WHAT EACH TOOL IS FOR
+    /// (<c>U-kit-reach</c>): it decides the work, and the canon is the only place it can read of the kit. A seat that runs the kit is told nothing of
+    /// the sort. Neither is ever sent to a file it cannot open: the kit's folder is in no such seat's text.
+    /// <para>RED at base: "Assert.Contains() Failure: Not found: You can run none of it from this seat" — the part said only that every
+    /// executor's cell holds it, and named the tools without what they are for.</para>
+    /// </summary>
+    [Fact]
+    public void A_seat_with_no_shell_is_told_it_can_run_none_of_the_kit_and_what_each_tool_is_for()
+    {
+        var home = NewHome();
+        var (view, _) = Kit.Install(Fixture(Source(home), ["alpha"], ["beta"]), home);
+        foreach (var runtime in new[] { RuntimeClass.Broker, RuntimeClass.Harness })
+        {
+            var part = Canon.KitPart(view, runtime);
+            Assert.Contains("You can run none of it from this seat", part, StringComparison.Ordinal);
+            Assert.Contains("comes back in that executor's delivery", part, StringComparison.Ordinal);
+            Assert.Contains("`beta` — the fixture beta", part, StringComparison.Ordinal);
+            Assert.Contains("`alpha` — the fixture alpha", part, StringComparison.Ordinal);
+            Assert.DoesNotContain(view!.Dir, part, StringComparison.Ordinal);
+            Assert.DoesNotContain(Kit.IndexFile, part, StringComparison.Ordinal);
+        }
+        foreach (var runtime in new[] { RuntimeClass.Cell, RuntimeClass.Cli })
+            Assert.DoesNotContain("You can run none of it", Canon.KitPart(view, runtime), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A LARGER KIT IS STILL DESCRIBED TO THE SEAT THAT DECIDES THE WORK: its descriptions are cut shorter before they are dropped, whole words where
+    /// there are any, every tool still named, inside the bound. RED at base: a broker seat was given the names alone, at any size.
+    /// </summary>
+    [Fact]
+    public void A_larger_kits_tools_keep_a_shorter_description_before_they_lose_it()
+    {
+        var home = NewHome();
+        var src = Source(home);
+        var tools = Enumerable.Range(0, 24).Select(i => $"tool-{i:00}").ToArray();
+        Fixture(src, [], tools);
+        var index = Path.Combine(src, Kit.IndexFile);
+        var longer = string.Join(' ', Enumerable.Repeat("measures", 30));
+        File.WriteAllText(index, File.ReadAllText(index).Replace("the fixture ", longer + " ", StringComparison.Ordinal));
+        var (view, refusal) = Kit.Install(src, home);
+        Assert.Null(refusal);
+        var part = Canon.KitPart(view, RuntimeClass.Broker);
+        Assert.InRange(Encoding.UTF8.GetByteCount(part), Canon.KitPartMaxBytes, Canon.KitPartBrokerMaxBytes);
+        foreach (var tool in tools) Assert.Contains($"`{tool}` — measures measures", part, StringComparison.Ordinal);
+        Assert.Contains("measures…", part, StringComparison.Ordinal);
+        Assert.DoesNotContain(longer, part, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -538,7 +587,7 @@ public class KitTests
         foreach (var runtime in Enum.GetValues<RuntimeClass>())
         {
             var part = Canon.KitPart(view, runtime);
-            Assert.True(Encoding.UTF8.GetByteCount(part) <= Canon.KitPartMaxBytes, $"{runtime}: {Encoding.UTF8.GetByteCount(part)} bytes");
+            Assert.True(Encoding.UTF8.GetByteCount(part) <= Canon.KitPartBound(runtime), $"{runtime}: {Encoding.UTF8.GetByteCount(part)} bytes");
             Assert.Contains("120 skills", part, StringComparison.Ordinal);
         }
     }

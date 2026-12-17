@@ -393,7 +393,18 @@ public class CanonTests(ITestOutputHelper log) : IDisposable
         (13, "org:chief", "7fd27efca510293620aa679a295421a3a73018390ab50080f477dbb4cf6c44ca"),
         (13, "org:head", "da0a76cf6f0b94fa3cbb4745f64c36a2c89d03c4df87c6d75d47a9dca842f2f1"),
         (13, "org:staff", "ce196eaf3bc7b03be2fad51213c2b8977d6b8558d52d76dd6a163651269e5059"),
-        (13, "org:executor", "5be3305fad697f69bfeb7bc7bbf91b29e4b7f3b87d1216608e96686dd689d72b")
+        (13, "org:executor", "5be3305fad697f69bfeb7bc7bbf91b29e4b7f3b87d1216608e96686dd689d72b"),
+        // v14 (U-kit-reach): the chief and a head are told who computes — neither they nor a head they appoint, whose seats have no shell, but a hire
+        // without the head flag, in a sealed cell — into whose unit each may hire one, and that a hire is no structural change; that a hire the gate
+        // did not admit is asked again; and that org-show names the positions of the units it shows. An executor is told that nobody else opens its
+        // folder, so what it computed leaves it in its report. The pair's, staff's and the unplaced org seat's are v13's.
+        (14, CouncilRoles.Operations, "ffdf8a622320bf34f5af6fb33fc61a9fa7a239eda2609c95eee01a14dce9b587"),
+        (14, CouncilRoles.Research, "3438e66624b16db5751c1f38b08cb6862cc38e69dec6568ee49af546d9d484d3"),
+        (14, "org", "9db9a2128d43570149601297d1715637d63edb40532d41dc9ea2cd157f596204"),
+        (14, "org:chief", "40b9eb623d3bad540d949a03af5908711ba256af20a5303f3312a2e206e4d00a"),
+        (14, "org:head", "fb666946e0332020bc685f5e34d1b283eb19484f219f74c83882d4dc70d32d2e"),
+        (14, "org:staff", "ce196eaf3bc7b03be2fad51213c2b8977d6b8558d52d76dd6a163651269e5059"),
+        (14, "org:executor", "955213487a10f81db5f6352dbd49cc3a6a8ff80433a49398d75af7d7eb11b487")
     ];
 
     /// <summary>

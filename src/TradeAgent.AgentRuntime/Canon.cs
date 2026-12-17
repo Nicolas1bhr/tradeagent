@@ -35,7 +35,7 @@ public static class Canon
     /// THE CANON THIS BUILD SHIPS. Raised by a change that rewrites the canon's words, with the new ledger entry in
     /// <c>CanonTests</c> in the same commit; never lowered. Written into every attempt's record of what it ran under.
     /// </summary>
-    public const int Version = 13;
+    public const int Version = 14;
 
     /// <summary>
     /// THE MOST OF A PROJECT DOC A VENDOR CLI READS: codex-cli 0.160.1 carries <c>project_doc_max_bytes = 32768</c>
@@ -167,28 +167,53 @@ public static class Canon
     public const int KitPartMaxBytes = 2048;
 
     /// <summary>
+    /// … AND TO A BROKER SEAT'S, which opens neither the kit's index nor a skill: what its canon says of a tool is all it can ever read of it,
+    /// so it has room for the kit's one-line descriptions. An organisation seat's canon is under 10,000 bytes, so both fit half the vendor's limit.
+    /// </summary>
+    public const int KitPartBrokerMaxBytes = 4096;
+
+    /// <summary>The bound of <see cref="KitPart"/> for one runtime class.</summary>
+    public static int KitPartBound(RuntimeClass runtime) => runtime == RuntimeClass.Broker ? KitPartBrokerMaxBytes : KitPartMaxBytes;
+
+    /// <summary>
     /// WHAT THE OWNER'S HEAD-START KIT HOLDS, NAMED IN THE CANON (<c>U-kit-socket</c> item 2): generated from the installed kit's index
     /// (<see cref="Kit.Index"/>) and nothing else — like the reach, a change of kit changes this part, never the template's words — and
     /// empty while no kit is granted, so a home without a kit reads the canon it read before. A seat that runs code (a cell or the CLI)
-    /// is told each skill's file and each tool, a cell its tools by name (its PATH holds them); a seat with no shell only what its
-    /// executors' cells hold. Held to <see cref="KitPartMaxBytes"/>: past it the descriptions go, then the names, never the bound.
+    /// is told each skill's file and each tool, a cell its tools by name (its PATH holds them). Held to <see cref="KitPartBound"/>: past it
+    /// the descriptions go, then the names, never the bound.
+    ///
+    /// <para><b>A seat with no shell is told it can run none of it, and whose seat can</b> (<c>U-kit-reach</c>). It decides the work, so it is
+    /// told what each tool answers — cut shorter before it is dropped — and never a path: it opens none.</para>
     /// </summary>
     public static string KitPart(Kit.View? kit, RuntimeClass runtime)
     {
         if (kit is null || (kit.Index.Skills.Count == 0 && kit.Index.Tools.Count == 0)) return "";
         var head = $"## The owner's head-start kit\n\n`{kit.Index.Name}` — skills and tools the account owner built and installed himself " +
                    $"(kit {kit.Hash[..12]}). It is read-only: nothing you run can change it.";
-        var index = Path.Combine(kit.Dir, Kit.IndexFile);
+        var holds = $"{kit.Index.Skills.Count} skills and {kit.Index.Tools.Count} tools";
         if (runtime is not (RuntimeClass.Cell or RuntimeClass.Cli))
         {
-            var held = string.Join("; ", new[]
+            var mine = $"{head} **You can run none of it from this seat**: you have no shell, so its tools are not among yours and its skills are "
+                       + "not files you can open. Every executor's cell holds it, its tools ready to run by name, and what one of them computed "
+                       + "comes back in that executor's delivery.";
+            foreach (var most in new[] { Kit.MaxDescription, 120, 60, 0 })
+                if (Told(most) is var told && Fits(told)) return told;
+            return $"{mine} It holds {holds}, too many to name here: an executor can read you their list.\n";
+
+            string Told(int most)
             {
-                kit.Index.Skills.Count > 0 ? "skills " + string.Join(", ", kit.Index.Skills.Select(s => $"`{s.Name}`")) : null,
-                kit.Index.Tools.Count > 0 ? "tools " + string.Join(", ", kit.Index.Tools.Select(t => $"`{t.Name}`")) : null
-            }.Where(x => x is not null));
-            var line = $"{head} Every executor's cell holds it: {held}.";
-            return Fits(line) ? line : $"{head} Every executor's cell holds it: {kit.Index.Skills.Count} skills and {kit.Index.Tools.Count} tools, listed in `{index}`.";
+                var sb = new StringBuilder(mine).Append('\n');
+                foreach (var (what, entries) in new[] { ("Tools an executor runs", kit.Index.Tools), ("Skills an executor reads", kit.Index.Skills) })
+                {
+                    if (entries.Count == 0) continue;
+                    sb.Append("\n- **").Append(what).Append(":**");
+                    if (most == 0) sb.Append(' ').AppendJoin(", ", entries.Select(e => $"`{e.Name}`")).Append('.');
+                    else foreach (var e in entries) sb.Append("\n  - `").Append(e.Name).Append("` — ").Append(Short(e.Description, most));
+                }
+                return sb.Append('\n').ToString();
+            }
         }
+        var index = Path.Combine(kit.Dir, Kit.IndexFile);
         string Listing(bool described)
         {
             var sb = new StringBuilder(head).Append("\n");
@@ -208,10 +233,19 @@ public static class Canon
         }
         foreach (var described in new[] { true, false })
             if (Listing(described) is var text && Fits(text)) return text;
-        return $"{head} It holds {kit.Index.Skills.Count} skills and {kit.Index.Tools.Count} tools, listed in `{index}`" +
+        return $"{head} It holds {holds}, listed in `{index}`" +
                (runtime == RuntimeClass.Cell && kit.Tools is not null ? "; its tools are on your PATH.\n" : ".\n");
 
-        static bool Fits(string text) => Encoding.UTF8.GetByteCount(text) <= KitPartMaxBytes;
+        bool Fits(string text) => Encoding.UTF8.GetByteCount(text) <= KitPartBound(runtime);
+
+        // CUT AT A WORD where there is one, never inside a character: a description is one line, at most Kit.MaxDescription.
+        static string Short(string text, int most)
+        {
+            if (text.Length <= most) return text;
+            var at = char.IsLowSurrogate(text[most]) ? most - 1 : most;
+            var word = text.LastIndexOf(' ', at - 1);
+            return text[..(word > most / 2 ? word : at)].TrimEnd(' ', ',', ';', ':') + "…";
+        }
     }
 
     /// <summary>
@@ -704,13 +738,19 @@ public static class Canon
         {{end}}
         - **Delegation:** charter a unit with its share of your envelope (AI, trials, verdicts), appoint its head, and
           give that head a mandate — a goal, a due time, an allocation. A hire activates itself when TradeAgent's gate
-          admits it and a turn fits its envelope, else it stays dormant and says why. You judge what is delivered to you:
-          accept, reject, re-scope or cancel.
+          admits it and a turn fits its envelope, else it stays dormant, says why, and is asked again until it passes. You
+          judge what is delivered to you: accept, reject, re-scope or cancel.
+        {{if !code}}
+        - **Who computes:** you run no code, and a head you appoint has a seat like yours. An executor does: a hire
+          without the head flag, into a unit directly under yours, sits in a sealed cell with a shell, writes and runs its
+          own programs under the mandate it is given, and answers in its delivery. A hire is no structural change: the
+          week's limit on those never holds one back.
+        {{end}}
         - **Verdicts:** you may spend one on a version authored in your subtree, judged on its author's own runs. A
           division's head spends them only on a version it ran itself; a unit you delegated a verdict share spends its own.
         - **Resources:** the organisation's AI envelope inside the board's day-total, and each campaign's trial and verdict
           budget{{if verb:org-show}}; `{{verb org-show}}` shows your unit's envelope and today's spend, and the units under
-          yours with their heads{{end}}.
+          yours with the positions in each{{end}}.
           Every turn is paid from it.
         - **Above you:** the security board, whose limits and capital are not yours; an escalation from the top of the
           chain is recorded for the owner.
@@ -735,14 +775,22 @@ public static class Canon
           first mandate, in the charter's own turn when you can, else first in your next. Give
           each position in your subtree a mandate — a goal, a due time, an allocation — and judge what it delivers: accept,
           reject, re-scope or cancel. A hire activates itself when TradeAgent's gate admits it and a turn fits its
-          envelope, else it stays dormant and says why. What you cannot resolve inside your
-          mandate, escalate; TradeAgent picks the head above.
+          envelope, else it stays dormant, says why, and is asked again until it passes. What you cannot resolve inside
+          your mandate, escalate; TradeAgent picks the head above.
+        {{if !code}}
+        - **Who computes:** you run no code, and a head you appoint has a seat like yours. An executor does: a hire
+          without the head flag sits in a sealed cell with a shell, writes and runs its own programs under the mandate it is
+          given, and answers in its delivery. You hire one into a unit directly under yours; into your own unit the head
+          above hires, and an escalation reaches that head. A hire is no structural change: the week's limit on those never
+          holds one back.
+        {{end}}
         - **Verdicts:** a division's head spends them, only on a version it ran itself: a verdict reads its caller's own
           runs, so an executor's version is refused you until you have backtested that program yourself. A parent's head may
           delegate a verdict share to a unit below, so the version is judged where it was run; or ask the chief, who may
           spend one on a version in its subtree.
         - **Resources:** your unit's share of its parent's envelope, inside the board's day-total{{if verb:org-show}};
-          `{{verb org-show}}` shows it with today's spend, and the units under yours with their heads{{end}}.
+          `{{verb org-show}}` shows it with today's spend, and the positions in your unit and in
+          those under yours{{end}}.
           Every turn, yours and your hires', is paid from it.
 
         """;
@@ -776,7 +824,8 @@ public static class Canon
         {{end}}
         - **Your mandate** arrives in your situation. Deliver what it asked — a report and the refs of what you produced
           under it, which TradeAgent checks — or decline it with your reason; a finding beyond it is a proposal to your
-          head. Your head accepts or rejects.
+          head. Your head accepts or rejects. No one else opens your folder: what you computed reaches your head as your
+          report says it.
         - **Your work counts only as TradeAgent records it:** your program is a file in your folder, its backtest is
           TradeAgent's run, and a verdict on it is spent only under a verdict share delegated to your unit or one above it
           inside your division. A version that reaches

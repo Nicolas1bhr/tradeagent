@@ -267,7 +267,7 @@ public class CanonOrgTests(ITestOutputHelper log) : IDisposable
         ];
         const string wanted = "a unit under yours that has no head, and a head under yours that holds no mandate from you";
 
-        Assert.Equal(13, Canon.Version);
+        Assert.True(Canon.Version >= 13);
         if (place is OrgPlace.Chief or OrgPlace.Head)
         {
             foreach (var words in staffs) Assert.Contains(words, canon, StringComparison.Ordinal);
@@ -283,6 +283,29 @@ public class CanonOrgTests(ITestOutputHelper log) : IDisposable
             Assert.Contains("ends with an act (a hire, a mandate, a judgment, or a charter you then staff)", canon, StringComparison.Ordinal);
             Assert.DoesNotContain("With nothing chartered, charter now: one unit, its share, its head and a first mandate.", canon, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>
+    /// (4d) WHO COMPUTES (<c>U-kit-reach</c>, canon v14). A chief and a head on a seat with no shell are told that they run no code, that a head they
+    /// appoint has a seat like theirs, and that the hire WITHOUT the head flag is the one that does — with the one thing that differs: whose units
+    /// each may hire it into. It says what a hire is and orders none. Staff and executors, who hire nobody, are told none of it; an executor is told
+    /// that its report is the only way out of its folder.
+    ///
+    /// <para>RED at base (v13): "Assert.Contains() Failure: Not found: you run no code". The only staffing a head read of as an act was
+    /// "appoint its head (a hire with its head flag)".</para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Places))]
+    public void A_chief_and_a_head_are_told_which_hire_runs_code(string place, RuntimeClass runtime)
+    {
+        static string Flat(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
+        var canon = Flat(Canon.Render(Ctx(place), AgentReach.For(Position, runtime)).Text);
+        string[] told = ["you run no code, and a head you appoint has a seat like yours", "without the head flag", "A hire is no structural change"];
+        if (place is OrgPlace.Chief or OrgPlace.Head) foreach (var words in told) Assert.Contains(words, canon, StringComparison.Ordinal);
+        else foreach (var words in told) Assert.DoesNotContain(words, canon, StringComparison.Ordinal);
+        Assert.Equal(place == OrgPlace.Head, canon.Contains("into your own unit the head above hires, and an escalation reaches that head", StringComparison.Ordinal));
+        Assert.Equal(place == OrgPlace.Executor, canon.Contains("No one else opens your folder", StringComparison.Ordinal));
+        Assert.Equal(14, Canon.Version);
     }
 
     /// <summary>
