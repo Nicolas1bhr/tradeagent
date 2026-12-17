@@ -60,6 +60,42 @@ public partial class OrgAssignmentTests
         Assert.Contains("the one place code and the owner", door[Ops.OrgHire], StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// AN ISSUER IS TOLD WHAT ONE TURN OF ITS HOLDER RESERVES, AND A DECIDER WHAT IT LEFT ITS HOLDER WITH. An allocation below one turn is written as it always
+    /// was, and its answer now says no turn of it will be admitted — no caller could know the price, and it learnt of it from an escalation, a turn later.
+    /// Closing the last mandate an executor holds says nothing is asked of it now: it has no clock, and its head's next packet may be a day away.
+    /// <para>RED at base: "The given key was not present in the dictionary" — neither figure was in any answer.</para>
+    /// </summary>
+    [Fact]
+    public async Task An_issuer_is_told_the_price_of_a_turn_and_a_decider_what_its_holder_is_left_with()
+    {
+        var (gw, db, server) = await Pipe();
+        await using var _gw = gw;
+        using var _db = db;
+        await using var _server = server;
+        gw.AiReservation = _ => 0.40m;
+
+        async Task<JsonElement> Said(IpcRequest frame, string caller)
+        {
+            var reply = await server.CallAsync(frame, caller, Launch(db, caller));
+            Assert.True(reply.Ok, reply.Error?.Message);
+            return Body(reply);
+        }
+        var narrow = await Said(AssignFrame(Member, allocation: 0.25m), Head);
+        Assert.Equal("0.40", narrow.GetProperty("one_turn_reserves").GetString());
+        Assert.Contains("no turn of it is admitted until you re-scope it", narrow.GetProperty("note").GetString(), StringComparison.Ordinal);
+        var roomy = await Said(AssignFrame(Member, allocation: 5m), Head);
+        Assert.DoesNotContain("no turn of it is admitted", roomy.GetProperty("note").GetString(), StringComparison.Ordinal);
+
+        var first = await Said(Frame(Ops.MandateCancel, ("mandate", narrow.GetProperty("mandate").GetString()!), ("why", "it had no room for a turn")), Head);
+        Assert.Equal(1, first.GetProperty("holder_open_mandates").GetInt32());
+        Assert.DoesNotContain("nothing is asked of it", first.GetProperty("note").GetString(), StringComparison.Ordinal);
+        var delivered = await Said(Frame(Ops.MandateDeliver, ("mandate", roomy.GetProperty("mandate").GetString()!), ("report", "the skew leads by one hour")), Member);
+        var accepted = await Said(Frame(Ops.MandateAccept, ("delivery", delivered.GetProperty("delivery").GetString()!)), Head);
+        Assert.Equal(0, accepted.GetProperty("holder_open_mandates").GetInt32());
+        Assert.Contains("nothing is asked of it until it is given one", accepted.GetProperty("note").GetString(), StringComparison.Ordinal);
+    }
+
     // ---- item 1: mandate-rescope -----------------------------------------------------------------------------------
 
     /// <summary>

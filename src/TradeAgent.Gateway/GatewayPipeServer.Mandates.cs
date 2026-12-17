@@ -71,7 +71,7 @@ public sealed partial class GatewayPipeServer
             decider, ctx.AttemptId, Require(req, "holder"), Require(req, "kind"), Require(req, "goal"), req.Str("scope"),
             req.Str("shape"), NamedFlag(req, "exact", whenAbsent: false), Due(req), allocation, retries), DateTimeOffset.UtcNow,
             ForecastClaims(req, "forecasts"));
-        return MandateReply(row);
+        return MandateReply(row, priced: true);
     }
 
     /// <summary>CANCELS AN OPEN MANDATE THE CALLER DECIDES, with a reason (<see cref="OrgStore.Cancel"/>).</summary>
@@ -83,7 +83,7 @@ public sealed partial class GatewayPipeServer
         Gateway.Org.Cancel(id, caller, ctx.AttemptId, Require(req, "why"), DateTimeOffset.UtcNow);
         // THE CANCELLATION IS THE FENCE (U-org-verbs-b): committed above, so the app ends the holder's running turn now.
         Gateway.Fenced();
-        return MandateReply(Gateway.Org.Mandate(id)!);
+        return MandateReply(Gateway.Org.Mandate(id)!, closed: true);
     }
 
     /// <summary>
@@ -104,7 +104,7 @@ public sealed partial class GatewayPipeServer
                 NamedFlag(req, "exact", whenAbsent: false), Due(req), allocation, retries), DateTimeOffset.UtcNow);
         // THE RE-SCOPE IS THE FENCE on the old mandate's running launch (U-org-verbs-b), committed above.
         Gateway.Fenced();
-        return MandateReply(successor);
+        return MandateReply(successor, priced: true);
     }
 
     /// <summary>
@@ -173,7 +173,7 @@ public sealed partial class GatewayPipeServer
         var caller = OrgVerbCaller(ctx, Capability.DecisionVerbs);
         var delivery = Require(req, "delivery");
         Gateway.Org.Accept(delivery, caller, ctx.AttemptId, DateTimeOffset.UtcNow);
-        return MandateReply(Gateway.Org.Mandate(Gateway.Org.Delivery(delivery)!.MandateId)!);
+        return MandateReply(Gateway.Org.Mandate(Gateway.Org.Delivery(delivery)!.MandateId)!, closed: true);
     }
 
     /// <summary>
@@ -688,26 +688,44 @@ public sealed partial class GatewayPipeServer
     const string MandateArgsWhy = "A mandate's record is the app's: its id, its events, its seal and its checks are written by "
                                   + "TradeAgent and by nothing a frame carries. Nothing was written.";
 
-    /// <summary>The mandate as the app recorded it, and its status — its latest event.</summary>
-    object MandateReply(MandateRow m) => new
+    /// <summary>
+    /// The mandate as the app recorded it, and its status — its latest event. <paramref name="priced"/>: what one turn of its holder reserves now,
+    /// beside the allocation it must fit (<see cref="OrgStore.AllocationRefusal"/>) — no caller could know it, and a mandate below it is escalated
+    /// without one turn. <paramref name="closed"/>: what the holder is left with, said to the one who just closed its work: an executor has no clock, and its
+    /// head's next packet may be a day away (<c>U-kit-reach</c>).
+    /// </summary>
+    object MandateReply(MandateRow m, bool priced = false, bool closed = false)
     {
-        mandate = m.Id,
-        status = Gateway.Org.MandateStatus(m.Id),
-        rescoped_from = Gateway.Org.PredecessorOf(m.Id),
-        rescoped_into = Gateway.Org.SuccessorOf(m.Id),
-        unit = m.UnitId,
-        decider = m.Decider,
-        holder = m.Holder,
-        kind = m.Kind,
-        shape = m.OutputShape,
-        latitude = m.Latitude,
-        checks = m.Checks,
-        deadline = m.Deadline,
-        allocation = m.Allocation.ToString(CultureInfo.InvariantCulture),
-        retry_limit = m.RetryLimit,
-        note = "The objective and scope are the issuer's words, stored as written; the id, the status, the checks and the "
-               + "spend are TradeAgent's records."
-    };
+        decimal? turn = null;
+        if (priced)
+            try { turn = Gateway.AiReservation?.Invoke(m.Holder); }
+            catch (Exception) { turn = null; }
+        if (turn is <= 0m) turn = null;
+        int? left = closed && !CouncilRoles.IsKnown(m.Holder) ? Gateway.Org.OpenMandatesHeldBy(m.Holder) : null;
+        return new
+        {
+            mandate = m.Id,
+            status = Gateway.Org.MandateStatus(m.Id),
+            rescoped_from = Gateway.Org.PredecessorOf(m.Id),
+            rescoped_into = Gateway.Org.SuccessorOf(m.Id),
+            unit = m.UnitId,
+            decider = m.Decider,
+            holder = m.Holder,
+            kind = m.Kind,
+            shape = m.OutputShape,
+            latitude = m.Latitude,
+            checks = m.Checks,
+            deadline = m.Deadline,
+            allocation = m.Allocation.ToString(CultureInfo.InvariantCulture),
+            retry_limit = m.RetryLimit,
+            one_turn_reserves = turn?.ToString(CultureInfo.InvariantCulture),
+            holder_open_mandates = left,
+            note = "The objective and scope are the issuer's words, stored as written; the id, the status, the checks and the "
+                   + "spend are TradeAgent's records."
+                   + (turn > m.Allocation ? " One turn of its holder reserves more than this allocation, so no turn of it is admitted until you re-scope it with room for one." : "")
+                   + (left == 0 ? " Its holder holds no open mandate now: nothing is asked of it until it is given one." : "")
+        };
+    }
 
     /// <summary>The deadline as the frame names it: an ISO-8601 time, read as UTC when it names no offset; unreadable is refused.</summary>
     static DateTimeOffset Due(IpcRequest req)

@@ -646,7 +646,7 @@ public static class GatewaySchema
                 new("goal", "string", true, $"What you want found or made, in your words: at most {Core.Db.MandateLimits.MaxObjectiveChars:N0} characters."),
                 new("kind", "string", true, "task | exploration"),
                 new("due", "string", true, "Its deadline, an ISO-8601 time in the future (UTC when it names no offset)."),
-                new("allocation", "number", true, "The most AI spend its holder's launches may commit over its whole life, in the price list's currency; above 0."),
+                new("allocation", "number", true, "The most AI spend its holder's launches may commit over its whole life, in the price list's currency; above 0, and room for at least one turn of its holder — the answer says what one reserves ('one_turn_reserves')."),
                 new("shape", "string", false, "For a task: report | version | run | ledger | lens — what it must hand back. Not for an exploration."),
                 new("scope", "string", false, $"What is in and out of bounds, in your words: at most {Core.Db.MandateLimits.MaxObjectiveChars:N0} characters."),
                 new("retries", "number", false, $"How many clean failures code handles before it wakes you, 1 to {Core.Db.MandateLimits.MaxRetryLimit}; {Core.Db.MandateLimits.DefaultRetryLimit} when omitted."),
