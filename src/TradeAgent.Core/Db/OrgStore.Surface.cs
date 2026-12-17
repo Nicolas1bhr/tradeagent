@@ -59,7 +59,9 @@ public sealed partial class OrgStore
     public OrgList<OpenMandate> MandatesOpen() => db.Read(_ =>
     {
         var closing = MandateEventKind.Closing.Select((_, i) => $"$c{i.ToString(CultureInfo.InvariantCulture)}").ToArray();
-        var cols = string.Join(", ", MandateCols.Split(", ").Select(x => "m." + x));
+        var own = MandateCols.Split(", ");
+        var cols = string.Join(", ", own.Select(x => "m." + x));
+        var after = own.Length;   // what this read adds stands behind the mandate's own columns, however many those are
         using var c = db.Cmd($"""
             SELECT {cols}, {LatestStatus},
                    COALESCE(s.spent, 0), COALESCE(s.reserved, 0), COALESCE(s.unknown, 0), COALESCE(s.launches, 0), COALESCE(s.charged, 0)
@@ -82,10 +84,10 @@ public sealed partial class OrgStore
             var id = r.GetString(0);
             try
             {
-                rows.Add(new OpenMandate(ReadMandate(r), Sql.S(r.GetValue(15)),
-                    new MandateSpend((decimal)r.GetDouble(16), (decimal)r.GetDouble(17), Convert.ToInt32(r.GetValue(18), CultureInfo.InvariantCulture),
-                        Convert.ToInt32(r.GetValue(19), CultureInfo.InvariantCulture)),
-                    Convert.ToInt32(r.GetValue(20), CultureInfo.InvariantCulture)));
+                rows.Add(new OpenMandate(ReadMandate(r), Sql.S(r.GetValue(after)),
+                    new MandateSpend((decimal)r.GetDouble(after + 1), (decimal)r.GetDouble(after + 2), Convert.ToInt32(r.GetValue(after + 3), CultureInfo.InvariantCulture),
+                        Convert.ToInt32(r.GetValue(after + 4), CultureInfo.InvariantCulture)),
+                    Convert.ToInt32(r.GetValue(after + 5), CultureInfo.InvariantCulture)));
             }
             catch (Exception ex) when (ex is JsonException or InvalidCastException or FormatException)
             {

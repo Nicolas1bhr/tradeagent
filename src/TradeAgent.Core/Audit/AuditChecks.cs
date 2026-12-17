@@ -224,11 +224,25 @@ public static class AuditChecks
     {
         var checkable = refs.Where(r => r.Kind != MandateRefKind.Lens).ToList();
         if (NotRun(id, AuditCheckName.RefsOfThisMandateNow, refs, checkable) is { } notRun) return notRun;
-        var foreign = checkable.Count(r => Origin(evidence, r) is not { } o || !o.Any(a => a is not null && MandateOf(evidence, a) == mandate));
+        var foreign = checkable.Count(r => Origin(evidence, r) is not { } o || !o.Any(a => a is not null && OfItsLine(evidence, MandateOf(evidence, a), mandate)));
         return new AuditCheck(id, AuditCheckName.RefsOfThisMandateNow, foreign == 0, (foreign == 0
-            ? $"every one of the {checkable.Count} records named was produced by a launch charged to the mandate, as the ledgers read now"
-            : $"{foreign} of the {checkable.Count} records named {(foreign == 1 ? "was" : "were")} not produced by a launch charged to the mandate, as the ledgers read now")
+            ? $"every one of the {checkable.Count} records named was produced by a launch charged to the mandate or to one issued under it, as the ledgers read now"
+            : $"{foreign} of the {checkable.Count} records named {(foreign == 1 ? "was" : "were")} not produced by a launch charged to the mandate, nor to one issued under it, as the ledgers read now")
             + LensNote(refs));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="made"/> — the mandate a record's launch was charged to — is <paramref name="mandate"/> or was issued under it, or
+    /// under one that was (<c>org_mandate.under_id</c>, <c>U-org-stalls</c>): this line's own walk over the rows as they read now, as the app's
+    /// check walked them at the seal.
+    /// </summary>
+    static bool OfItsLine(AuditEvidence evidence, string? made, string mandate)
+    {
+        var walked = new HashSet<string>(StringComparer.Ordinal);
+        for (var at = made; at is not null && walked.Add(at);
+             at = evidence.Rows("SELECT under_id FROM org_mandate WHERE id = $id", ("$id", at)) is [var u] ? (string?)u[0] : null)
+            if (at == mandate) return true;
+        return false;
     }
 
     static string? MandateOf(AuditEvidence evidence, string attempt) =>

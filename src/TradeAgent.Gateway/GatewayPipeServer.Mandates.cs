@@ -69,9 +69,9 @@ public sealed partial class GatewayPipeServer
 
         var row = Gateway.Org.Assign(new MandateIssue(
             decider, ctx.AttemptId, Require(req, "holder"), Require(req, "kind"), Require(req, "goal"), req.Str("scope"),
-            req.Str("shape"), NamedFlag(req, "exact", whenAbsent: false), Due(req), allocation, retries), DateTimeOffset.UtcNow,
-            ForecastClaims(req, "forecasts"));
-        return MandateReply(row, priced: true);
+            req.Str("shape"), NamedFlag(req, "exact", whenAbsent: false), Due(req), allocation, retries) { Under = req.Str("under") },
+            DateTimeOffset.UtcNow, ForecastClaims(req, "forecasts"));
+        return MandateReply(row, priced: true, issued: true);
     }
 
     /// <summary>CANCELS AN OPEN MANDATE THE CALLER DECIDES, with a reason (<see cref="OrgStore.Cancel"/>).</summary>
@@ -221,6 +221,7 @@ public sealed partial class GatewayPipeServer
                 you_are = m.Holder == caller ? "holder" : "decider",
                 holder = m.Holder,
                 decider = m.Decider,
+                under = m.Under,
                 kind = m.Kind,
                 goal = m.Objective,
                 deadline = m.Deadline,
@@ -694,7 +695,7 @@ public sealed partial class GatewayPipeServer
     /// without one turn. <paramref name="closed"/>: what the holder is left with, said to the one who just closed its work: an executor has no clock, and its
     /// head's next packet may be a day away (<c>U-kit-reach</c>).
     /// </summary>
-    object MandateReply(MandateRow m, bool priced = false, bool closed = false)
+    object MandateReply(MandateRow m, bool priced = false, bool closed = false, bool issued = false)
     {
         decimal? turn = null;
         if (priced)
@@ -702,12 +703,16 @@ public sealed partial class GatewayPipeServer
             catch (Exception) { turn = null; }
         if (turn is <= 0m) turn = null;
         int? left = closed && !CouncilRoles.IsKnown(m.Holder) ? Gateway.Org.OpenMandatesHeldBy(m.Holder) : null;
+        // WHAT IT IS PART OF, SAID WHEN IT IS ISSUED (U-org-stalls): the link is written once, and a decider that learnt only at its own delivery
+        // that its executor's records were not recorded as that mandate's work could no longer do anything about it.
+        var held = issued && m.Under is null ? Gateway.Org.OpenMandatesHeld(m.Decider) : [];
         return new
         {
             mandate = m.Id,
             status = Gateway.Org.MandateStatus(m.Id),
             rescoped_from = Gateway.Org.PredecessorOf(m.Id),
             rescoped_into = Gateway.Org.SuccessorOf(m.Id),
+            under = m.Under,
             unit = m.UnitId,
             decider = m.Decider,
             holder = m.Holder,
@@ -723,6 +728,11 @@ public sealed partial class GatewayPipeServer
             note = "The objective and scope are the issuer's words, stored as written; the id, the status, the checks and the "
                    + "spend are TradeAgent's records."
                    + (turn > m.Allocation ? " One turn of its holder reserves more than this allocation, so no turn of it is admitted until you re-scope it with room for one." : "")
+                   + (issued && m.Under is { } under ? $" It is recorded as part of your mandate {under}: what its holder produces, you may cite when you deliver that one." : "")
+                   + (held.Count > 0
+                       ? $" You hold {held.Count.ToString(CultureInfo.InvariantCulture)} open mandates ({string.Join(", ", held)}) and nothing says which of them this is part of, so "
+                         + "what its holder produces can be cited on none of them. If it is part of one, cancel it and assign it again with 'under' naming that one."
+                       : "")
                    + (left == 0 ? " Its holder holds no open mandate now: nothing is asked of it until it is given one." : "")
         };
     }

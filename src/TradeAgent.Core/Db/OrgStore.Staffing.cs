@@ -105,12 +105,18 @@ public sealed partial class OrgStore
     });
 
     /// <summary>How many open mandates <paramref name="holder"/> holds, whoever decides them.</summary>
-    public int OpenMandatesHeldBy(string holder) => db.Read(_ =>
+    public int OpenMandatesHeldBy(string holder) => OpenMandatesHeld(holder).Count;
+
+    /// <summary>The open mandates <paramref name="holder"/> holds, by id, oldest first, whoever decides them.</summary>
+    public IReadOnlyList<string> OpenMandatesHeld(string holder) => db.Read(_ =>
     {
         var closing = MandateEventKind.Closing.Select((_, i) => $"$c{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}").ToArray();
-        using var c = db.Cmd($"SELECT COUNT(*) FROM org_mandate m WHERE m.holder = $holder AND {LatestStatus} NOT IN ({string.Join(",", closing)})",
+        using var c = db.Cmd($"SELECT m.id FROM org_mandate m WHERE m.holder = $holder AND {LatestStatus} NOT IN ({string.Join(",", closing)}) ORDER BY m.created_at, m.id",
             [("$holder", (object?)holder), .. closing.Select((n, i) => (n, (object?)MandateEventKind.Closing[i]))]);
-        return Convert.ToInt32(c.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        using var r = c.ExecuteReader();
+        var ids = new List<string>();
+        while (r.Read()) ids.Add(r.GetString(0));
+        return (IReadOnlyList<string>)ids;
     });
 
     /// <summary>

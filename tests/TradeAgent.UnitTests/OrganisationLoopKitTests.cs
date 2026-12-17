@@ -74,6 +74,11 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
     /// tool runs with the PATH that cell's own policy names and nothing else of the process's environment. The same turn in a real
     /// cell, on the pinned codex, is <c>CellLinuxTests.An_executor_runs_a_kit_tool_by_name_in_its_cell_and_delivers_what_it_said</c>.</para>
     ///
+    /// <para><b>And a record climbs with the words</b> (<c>U-org-stalls</c>): the second time the executor also backtests a program of its own, and every delivery
+    /// above it cites that run — as each seat read it in its own packet — and passes every check the app runs, up to the chief's. RED at base: "the
+    /// division's head passed the answer up: not within 3 minutes" — the team head's delivery failed <c>refs-of-this-mandate</c>, so code sent it back to
+    /// the team's head and nothing reached the division's.</para>
+    ///
     /// <para><b>With a kit of 300 tools no canon can name them</b> (<see cref="LargeFixtureKit"/>), and the same arrows are walked on one more read: the
     /// division's head is told by its canon of <c>kit_index</c>, finds the tool in its own words, and names it in the mandate it gives; the team's head and
     /// the executor each read that name in the mandate they hold and nowhere else. RED before it: the head stopped at its first step with code 4 — its canon
@@ -108,6 +113,7 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
             var db = life.Host.Db;
             var org = new OrgStore(db);
             await life.Host.TradingPassAsync();
+            var (set, _) = OwnersData(life.Host.Gateway);
 
             // ---- THE OWNER'S PRESSES, AND HIS LAST: the chief appointed, activated, let work, and woken once.
             Assert.StartsWith("You appointed the chief", life.Host.AppointChief(new ChiefSeat(RuntimeManifest.PuppetId, "scripted-chief")), StringComparison.Ordinal);
@@ -119,6 +125,9 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
                 $"trade mandate assign {holder} \"{goal}\" --kind task --shape report --due {due} --allocation {allocation}";
             const string owed = "{prompt:mandate-owed: `(man-[0-9a-f]+)`}", answer = "{prompt:(sum of squares: [0-9]+)}";
             string[] tokens = ["usage 300 0 30"];
+            // THE RUN A DELIVERY BELOW CITED, as this seat's own packet names it.
+            static string Refs(string id) => " --refs [{\\\"kind\\\":\\\"run\\\",\\\"id\\\":\\\"" + id + "\\\"}]";
+            var cited = Refs("{prompt:it cites run `([^`]+)`}");
 
             life.Script(chief,
             [
@@ -153,7 +162,7 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
             ],
             [
                 "trade mandate accept {prompt:Delivery `([0-9a-f]+)`}",
-                $"trade mandate deliver {owed} \"The team ran the kit's tool: {answer}\"", .. tokens, "final Passed the answer up."
+                $"trade mandate deliver {owed} \"The team ran the kit's tool: {answer}\"{cited}", .. tokens, "final Passed the answer up."
             ]);
             life.Release("chief-go");
             await TurnEnded(life, chief, 1, "the chief's first turn ended");
@@ -180,7 +189,7 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
             ],
             [
                 "trade mandate accept {prompt:Delivery `([0-9a-f]+)`}",
-                $"trade mandate deliver {owed} \"The executor ran the kit's tool: {answer}\"", .. tokens, "final Delivered the answer."
+                $"trade mandate deliver {owed} \"The executor ran the kit's tool: {answer}\"{cited}", .. tokens, "final Delivered the answer."
             ]);
             life.Release("head-go");
             await TurnEnded(life, head, 1, "the division head's first turn ended");
@@ -198,12 +207,16 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
             var path = policy.Environment.Single(e => e.Key == "PATH").Value;
             Assert.EndsWith(Path.Combine(kit.Dir, Kit.ToolsDir), path, StringComparison.Ordinal);
 
-            string[] Runs(int a, int b) =>
+            var until = Bar0.AddMinutes(HoldoutAtBar - 1).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+            string[] backtest = [Write("trading/dip.strategy", Winning), $"trade backtest --strategy trading/dip.strategy --dataset {set.Id} --to {until} --fees 0.001 --increment 1"];
+            var made = Refs("{out:\"run_id\":\\s*\"([^\"]+)\"}");
+            string[] Runs(int a, int b, bool record = false) =>
             [
+                .. record ? backtest : [],
                 .. readMine, $"on-path \"{path}\" {run} {a} {b}",
-                $"trade mandate deliver {owed} \"The kit's tool answered: {{out:(sum of squares: [0-9]+)}}\"", .. tokens, "final Delivered."
+                $"trade mandate deliver {owed} \"The kit's tool answered: {{out:(sum of squares: [0-9]+)}}\"{(record ? made : "")}", .. tokens, "final Delivered."
             ];
-            life.Script(executor, ["write trading/waiting.txt nothing is asked of me yet", .. tokens, "final Nothing is asked of me yet."], Runs(3, 4), Runs(5, 12));
+            life.Script(executor, ["write trading/waiting.txt nothing is asked of me yet", .. tokens, "final Nothing is asked of me yet."], Runs(3, 4), Runs(5, 12, record: true));
             life.Release("hire-go");
             await TurnEnded(life, head, 2, "the division head's turn on the escalation ended");
             await TurnEnded(life, executor, 1, "the executor's first turn, its activation's, ended");
@@ -233,6 +246,19 @@ public class OrganisationLoopKitTests(ITestOutputHelper output) : IDisposable
                 Assert.Contains(LargeFixtureKit.ToolDescription, Said(Assert.Single(TradeSteps(life, head, 1), s => ((string?)s["args"]?[0]) == "kit")), StringComparison.Ordinal);
             }
             Assert.Equal(2, work.Count);
+
+            // AND ONE RUN, MADE ONCE BY THE EXECUTOR, CITED BY ITS DELIVERY, THE TEAM HEAD'S AND THE DIVISION HEAD'S, each clean, down one recorded line.
+            var climbed = Assert.Single(life.Host.Gateway.Strategies.CompletedRunsOf(TradeAgent.Core.Strategy.StrategyParser.Parse(Winning).Program!.StrategyId, executor));
+            Assert.Equal(life.AttemptsOf(executor)[2].Id, climbed.Attempt);
+            var line = new[] { work.Single(m => org.Deliveries(m.Id)[^1].Refs.Count > 0), Assert.Single(org.MandatesOf(lead), m => m.Holder == lead), Assert.Single(org.MandatesOf(head), m => m.Holder == head) };
+            Assert.Equal([line[1].Id, line[2].Id, null], line.Select(m => m.Under));
+            foreach (var m in line)
+            {
+                var delivery = Assert.Single(org.Deliveries(m.Id));
+                Assert.Equal([new MandateRef(MandateRefKind.Run, climbed.Id)], delivery.Refs);
+                Assert.All(org.Checks(delivery.Id), c => Assert.True(c.Passed, $"{m.Id}: {c.Check}: {c.Reason}"));
+            }
+            Assert.Contains($"it cites run `{climbed.Id}`", life.Prompt(chief, 2)!, StringComparison.Ordinal);
             Assert.All(work, m => Assert.Equal((lead, MandateEventKind.Accepted), (m.Decider, org.MandateStatus(m.Id))));
             Assert.Equal(work.Select(m => m.Id).Order(StringComparer.Ordinal), life.AttemptsOf(executor).Skip(1).Select(a => a.MandateId!).Order(StringComparer.Ordinal));
             Assert.Equal("sum of squares: 25", File.ReadAllText(Path.Combine(life.Host.HomeFor(lead), "trading", "first.txt")).Trim());

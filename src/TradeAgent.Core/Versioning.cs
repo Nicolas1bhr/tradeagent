@@ -518,8 +518,16 @@ public static class Versions
     /// <c>tool_call.duration_ms</c>, the app's own wall time from the call's arrival to its answer, written in each row's insert by the
     /// harness's surface and the door's verbs, and the index <c>ix_tool_call_at</c> the Work page reads the day by. NULL on every row before
     /// the rung, never backfilled; no row moves. A home that climbed it cannot be opened by a build of 58 or below without the install's backup.</para>
+    ///
+    /// <para><b>60 — the mandate a mandate was issued under</b> (<c>U-org-stalls</c>, rung <see cref="MandateLineRung"/>, after <c>U-door-bounds</c>'s
+    /// 59): the column <c>org_mandate.under_id</c>, one its decider held when it issued it, written in the row's own insert — what lets a head's
+    /// delivery cite the records its own subtree produced for that mandate and no others. NULL where nothing says, and on every mandate issued
+    /// before the rung, never backfilled: a mandate is never updated.</para>
     /// </summary>
-    public const int DatabaseSchemaVersion = ToolCallDurationRung;
+    public const int DatabaseSchemaVersion = MandateLineRung;
+
+    /// <summary>The rung of a mandate's line, spelled once (<c>U-org-stalls</c>); a unit overtaken renumbers it here.</summary>
+    public const int MandateLineRung = 60;
 
     /// <summary>The tool-call duration rung, spelled once (<c>U-door-bounds</c>); a unit overtaken renumbers it here.</summary>
     public const int ToolCallDurationRung = 59;

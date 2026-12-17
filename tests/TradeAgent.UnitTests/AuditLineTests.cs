@@ -698,6 +698,39 @@ public partial class AuditLineTests(ITestOutputHelper log)
     }
 
     /// <summary>
+    /// A HEAD'S DELIVERY CITING WHAT ITS EXECUTOR MADE UNDER IT IS CLEAN TO THE AUDIT TOO (<c>U-org-stalls</c>): the line re-reads the link the app wrote at the
+    /// issue, over the rows as they are now — and the same record cited on a mandate it was not made under is found. RED at base: the
+    /// clean delivery was found too, for <c>refs-of-this-mandate-now</c> and for being accepted with a check that had failed.
+    /// </summary>
+    [Fact]
+    public void A_heads_delivery_citing_its_executors_record_is_clean_only_on_the_mandate_it_was_made_under()
+    {
+        using var db = TestEnv.NewDb();
+        Chart(db);
+        var org = new OrgStore(db);
+        var now = DateTimeOffset.UtcNow;
+        MandateRow Above() => org.Assign(new MandateIssue(CouncilRoles.Research, null, Head, MandateKind.Task, "a candidate", null, MandateShape.Report, false, now.AddDays(7), 5m,
+            MandateLimits.MaxRetryLimit), now);
+        var (asked, other) = (Above(), Above());
+        var below = org.Assign(new MandateIssue(Head, null, Member, MandateKind.Task, "make it", null, MandateShape.Report, false, now.AddDays(7), 5m, MandateLimits.MaxRetryLimit)
+            { Under = asked.Id }, now);
+        VersionOf(db.FilePath, "ver-below", "turn-below-1", below.Id);
+        string Passed(MandateRow m, params MandateDeviation[] deviations)
+        {
+            var d = org.Deliver(m.Id, Head, "turn-head", "my executor's version", deviations, [new MandateRef(MandateRefKind.Version, "ver-below")], now).Delivery.Id;
+            org.Accept(d, CouncilRoles.Research, null, now);
+            return d;
+        }
+        var clean = Passed(asked);
+        var borrowed = Passed(other, new MandateDeviation("used a version made for another mandate", "it fits", "none"));
+
+        using var store = new AuditStore(NewFile(), now);
+        Assert.Null(new AuditSweep(db.FilePath, store, rate: 1).Run(now).Failure);
+        Assert.Equal([(borrowed, AuditCheckName.RefsOfThisMandateNow)], store.Findings().Select(f => (f.DeliveryId, f.Check)));
+        Assert.True(store.Checks().Single(k => k.DeliveryId == clean && k.Name == AuditCheckName.RefsOfThisMandateNow).Passed);
+    }
+
+    /// <summary>
     /// (f) A SAMPLE WHOSE REFS VANISHED OR CAME FROM ANOTHER MANDATE IS FOUND. One delivery names a version its own mandate's launch wrote —
     /// every check passed at the seal — and the version is gone by the audit: <c>refs-exist-now</c> and <c>refs-of-this-mandate-now</c>
     /// fail. Another names a version a launch of ANOTHER mandate wrote (and says so as a deviation, so its acceptance is clean): only

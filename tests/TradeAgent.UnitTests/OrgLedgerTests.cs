@@ -402,6 +402,9 @@ public class OrgLedgerTests
         // decider's, behind OrgVerbCaller and the store's own decider check), Propose writes org_mandate_event (the holder's claim);
         // PredecessorOf, SuccessorOf and ProposalsUnread are reads. None writes the chart.
         mandate = [.. mandate, "PredecessorOf", "ProposalsUnread", "Propose", "Rescope", "SuccessorOf"];
+        // REVISITED, OUT LOUD, BY U-org-stalls: OpenMandatesHeld — a READ: the open mandates a position holds, by id, where OpenMandatesHeldBy
+        // (U-kit-reach) counts them. An assignment's answer names them when nothing says which one it is part of. It writes nothing.
+        mandate = [.. mandate, "OpenMandatesHeld"];
         // REVISITED, OUT LOUD, BY U-org-surface-a: five READS the organisation-first pages are built from (OrgStore.Surface.cs) — a position's
         // recorded seat assurance, every open mandate, every delivery waiting, the decisions since a time and the escalations addressed to the
         // owner. Each is one SELECT across the chart; none writes anything, and no op, verb or argument reaches them (the pages only read).

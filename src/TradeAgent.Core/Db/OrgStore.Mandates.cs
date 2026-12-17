@@ -71,7 +71,10 @@ public static class MandateCheck
     /// <summary>Every record the delivery names exists.</summary>
     public const string RefsExist = "refs-exist";
 
-    /// <summary>Every record the delivery names was produced by a launch charged to THIS mandate (the record's attempt, or its version's).</summary>
+    /// <summary>
+    /// Every record the delivery names was produced FOR this mandate: by a launch charged to it, or to a mandate issued under it, or under one
+    /// of those (<see cref="MandateRow.Under"/>; <c>U-org-stalls</c>) — the record's attempt, or its version's.
+    /// </summary>
     public const string RefsOfThisMandate = "refs-of-this-mandate";
 
     /// <summary>A task's declared output shape is present: a report, or at least one record of the declared kind.</summary>
@@ -205,6 +208,13 @@ public sealed record MandateRow(
     int RetryLimit, string? Attempt, DateTimeOffset CreatedAt)
 {
     public bool Exact => Latitude == MandateLatitude.Exact;
+
+    /// <summary>
+    /// THE MANDATE THIS ONE WAS ISSUED UNDER (<c>U-org-stalls</c>, rung 60): one its decider held, open, when it was issued — the work it is part
+    /// of — or null, which says nobody recorded one: a decider that holds none, one that holds several and named none, or a row from before
+    /// the rung. Written at the issue, before any work under it exists, and never updated.
+    /// </summary>
+    public string? Under { get; init; }
 }
 
 /// <summary>One <c>org_mandate_event</c> row.</summary>
@@ -223,7 +233,11 @@ public sealed record MandateTerms(
 /// <summary>What a decider asks for, before the app has validated it or minted an id.</summary>
 public sealed record MandateIssue(
     string Decider, string? Attempt, string Holder, string Kind, string Objective, string? Scope, string? OutputShape,
-    bool Exact, DateTimeOffset Deadline, decimal Allocation, int RetryLimit);
+    bool Exact, DateTimeOffset Deadline, decimal Allocation, int RetryLimit)
+{
+    /// <summary>The mandate the decider holds that it says this is part of, or null where it named none (<see cref="OrgStore.ServedBy"/> reads the rest).</summary>
+    public string? Under { get; init; }
+}
 
 /// <summary>
 /// THE MEASURED SPEND OF ONE MANDATE — the app's, from <c>ai_attempt</c> by <c>mandate_id</c>: the cost of every resolved launch
@@ -287,7 +301,7 @@ public sealed partial class OrgStore
 
     const string MandateCols =
         "id, unit_id, decider, holder, kind, objective, scope, output_shape, checks, latitude, deadline, allocation_ai, " +
-        "retry_limit, attempt_id, created_at";
+        "retry_limit, attempt_id, created_at, under_id";
 
     const string MandateEventCols = "id, mandate_id, at, kind, actor, attempt_id, reason, evidence";
 
@@ -385,7 +399,7 @@ public sealed partial class OrgStore
         if (AssignVerdict(issue, now) is { Why: { } refused, Rights: var rights })
             throw rights ? Forbidden(refused) : Refused(refused);
 
-        var row = InsertMandate(issue, now);
+        var row = InsertMandate(issue with { Under = ServedBy(issue) }, now);
         var issued = AppendMandateEvent(row.Id, now, MandateEventKind.Issued, row.Decider, issue.Attempt, null, []);
         if (forecasts?.Count > DecisionLimits.MaxForecasts)
             throw Refused($"a mandate carries at most {DecisionLimits.MaxForecasts} forecasts.");
@@ -393,6 +407,52 @@ public sealed partial class OrgStore
         RaiseMandateWake(row, issued, now);
         return row;
     });
+
+    /// <summary>
+    /// WHICH OF THE MANDATES ITS DECIDER HOLDS <paramref name="issue"/> IS PART OF (<c>U-org-stalls</c>), or null where nothing says. A head works
+    /// through the positions below it, so what they produce is its work on the mandate it holds only if the app knows, from the issue on,
+    /// which mandate that was. In this order: the one the decider NAMED — held by it and open, or the issue is refused; the one the issuing
+    /// launch is charged to; the one whose line the turn was woken about — a delivery, an escalation or a proposal on a mandate issued under
+    /// it; and the only one it holds. Several and nothing to tell them apart is null, never a guess, and the caller is told.
+    /// </summary>
+    /// <exception cref="TradeAgentException">The mandate named is none, not the decider's to work on, or closed; nothing was written.</exception>
+    string? ServedBy(MandateIssue issue)
+    {
+        if (issue.Under is { } named)
+        {
+            var m = Mandate(named) ?? throw Refused($"'{named}' is no mandate, so nothing is issued under it.");
+            if (m.Holder != issue.Decider)
+                throw Forbidden($"'{named}' is held by '{m.Holder}', not by you: work is issued under a mandate of your own.");
+            if (!IsOpen(m.Id))
+                throw Refused($"'{named}' is {MandateStatus(m.Id)}: nothing more is done under a closed mandate.");
+            return m.Id;
+        }
+
+        var held = OpenMandatesHeld(issue.Decider);
+        if (held.Count == 0) return null;
+        if (MandateOfAttempt(issue.Attempt) is { } charged && held.Contains(charged)) return charged;
+        var woken = new List<string>();
+        using (var c = db.Cmd("""
+                   SELECT DISTINCT COALESCE(x.mandate_id, e.payload) FROM mission_event e LEFT JOIN org_escalation x ON x.id = e.payload
+                    WHERE e.consumed_by = $a AND e.role = $p AND e.kind IN ($delivery, $escalation, $proposal)
+                   """, ("$a", issue.Attempt), ("$p", issue.Decider), ("$delivery", MissionEventKind.Delivery),
+                   ("$escalation", MissionEventKind.Escalation), ("$proposal", MissionEventKind.Proposal)))
+        using (var r = c.ExecuteReader())
+            while (r.Read())
+                if (Sql.S(r.GetValue(0)) is { } about) woken.Add(about);
+        var lines = woken.Select(w => Line(w).FirstOrDefault(m => held.Contains(m))).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        return lines.Count == 1 ? lines[0] : lines.Count == 0 && held.Count == 1 ? held[0] : null;
+    }
+
+    /// <summary>
+    /// A MANDATE'S LINE: itself, the one it was issued under, the one that was issued under, up to the first with none. An issue names only a
+    /// mandate that was there before it, so no line comes round; a row written past the app's writer that does is walked once.
+    /// </summary>
+    IEnumerable<string> Line(string? mandateId)
+    {
+        var walked = new HashSet<string>(StringComparer.Ordinal);
+        for (var at = mandateId; at is not null && walked.Add(at); at = Mandate(at)?.Under) yield return at;
+    }
 
     /// <summary>
     /// THE ROW OF A VALIDATED ISSUE, minted and inserted — called only inside a writer's own write, after
@@ -408,18 +468,18 @@ public sealed partial class OrgStore
         var row = new MandateRow(MintMandate(), unit, issue.Decider, issue.Holder, issue.Kind, issue.Objective,
             issue.Scope, issue.OutputShape, MandateCheck.For(issue.Kind),
             issue.Exact ? MandateLatitude.Exact : MandateLatitude.Open, issue.Deadline, issue.Allocation, issue.RetryLimit,
-            issue.Attempt, now);
+            issue.Attempt, now) { Under = issue.Under };
 
         using (var c = db.Cmd($"""
             INSERT INTO org_mandate({MandateCols})
             VALUES($id,$unit,$decider,$holder,$kind,$objective,$scope,$shape,$checks,$latitude,$deadline,$allocation,
-                   $retries,$attempt,$at)
+                   $retries,$attempt,$at,$under)
             """,
             ("$id", row.Id), ("$unit", row.UnitId), ("$decider", row.Decider), ("$holder", row.Holder), ("$kind", row.Kind),
             ("$objective", row.Objective), ("$scope", row.Scope), ("$shape", row.OutputShape),
             ("$checks", JsonSerializer.Serialize(row.Checks)), ("$latitude", row.Latitude), ("$deadline", Sql.T(row.Deadline)),
             ("$allocation", Sql.D(row.Allocation)), ("$retries", row.RetryLimit), ("$attempt", row.Attempt),
-            ("$at", Sql.T(now))))
+            ("$at", Sql.T(now)), ("$under", row.Under)))
             c.ExecuteNonQuery();
         return row;
     }
@@ -446,7 +506,7 @@ public sealed partial class OrgStore
     /// RE-SCOPES AN OPEN MANDATE INTO A LINKED SUCCESSOR (<c>U-org-verbs-a</c>; ORGANISATION § 4: "retry, then re-scope";
     /// ORCHESTRATION § 2.2: rows are never updated, failures are remembered) — its decider only, saying why — in ONE write: the
     /// successor's row under the same decider and holder with <paramref name="terms"/>, held to every rule an assignment is
-    /// (<see cref="AssignRefusal"/>); the old mandate's <c>rescoped</c> event naming the successor, which closes it and stops its
+    /// (<see cref="AssignRefusal"/>) and issued under the mandate the old one was; the old mandate's <c>rescoped</c> event naming the successor, which closes it and stops its
     /// spend; every untaken wake of the old mandate to its holder withdrawn — a floored re-raise waiting on its time included
     /// (<c>U-rewake-floor</c>), as every other closing path does; the successor's <c>issued</c> event naming the old mandate; and
     /// ONE <c>mandate</c> wake to the holder for the successor. The old mandate's launches, spend, deliveries and failures stay its
@@ -461,7 +521,7 @@ public sealed partial class OrgStore
             throw Refused($"a re-scope says why, in at most {MandateLimits.MaxClaimChars} characters.");
         // THE ROW DECIDES WHO DECIDES AND WHO HOLDS THE SUCCESSOR, never the frame.
         var issue = new MandateIssue(m.Decider, attempt, m.Holder, terms.Kind, terms.Objective, terms.Scope, terms.OutputShape,
-            terms.Exact, terms.Deadline, terms.Allocation, terms.RetryLimit);
+            terms.Exact, terms.Deadline, terms.Allocation, terms.RetryLimit) { Under = m.Under };
         // THE DECIDER'S AUTHORITY OVER THE SUCCESSOR IS MARKED AS ASSIGN MARKS IT (U-org-watcher-b): a holder that left the subtree it
         // heads, or a decider that heads no unit now, is a refusal of rights; a bad term is what was sent, and is not.
         if (AssignVerdict(issue, now) is { Why: { } refused, Rights: var rights }) throw rights ? Forbidden(refused) : Refused(refused);
@@ -767,11 +827,14 @@ public sealed partial class OrgStore
             }
             case MandateCheck.RefsOfThisMandate:
             {
-                var foreign = d.Refs.Where(r => Origin(r, lensOf) is not { } o || !o.Attempts.Any(a => MandateOfAttempt(a) == m.Id))
+                // FOR THIS MANDATE, DOWN ITS LINE (U-org-stalls): a head works through the positions below it, so a record made under a mandate
+                // issued under this one is this one's. The link was written when that work was asked for, so nothing made before this mandate,
+                // and nothing made for another one, can be on it.
+                var foreign = d.Refs.Where(r => Origin(r, lensOf) is not { } o || !o.Attempts.Any(a => Line(MandateOfAttempt(a)).Contains(m.Id)))
                     .Select(Name).ToList();
                 return new CheckRow(d.Id, check, foreign.Count == 0, foreign.Count == 0
-                    ? $"every one of the {d.Refs.Count} records named was produced by a launch charged to {m.Id}"
-                    : $"not produced by a launch charged to {m.Id}: {string.Join(", ", foreign)}");
+                    ? $"every one of the {d.Refs.Count} records named was produced by a launch charged to {m.Id}, or to a mandate issued under it"
+                    : $"not produced by a launch charged to {m.Id}, nor to a mandate issued under it: {string.Join(", ", foreign)}");
             }
             case MandateCheck.OutputShape:
             {
@@ -1562,7 +1625,8 @@ public sealed partial class OrgStore
     static MandateRow ReadMandate(SqliteDataReader r) => new(
         r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), Sql.S(r.GetValue(6)),
         Sql.S(r.GetValue(7)), JsonSerializer.Deserialize<string[]>(r.GetString(8)) ?? [], r.GetString(9),
-        Sql.Time(r.GetValue(10)), Sql.Dec(r.GetValue(11)), r.GetInt32(12), Sql.S(r.GetValue(13)), Sql.Time(r.GetValue(14)));
+        Sql.Time(r.GetValue(10)), Sql.Dec(r.GetValue(11)), r.GetInt32(12), Sql.S(r.GetValue(13)), Sql.Time(r.GetValue(14)))
+        { Under = Sql.S(r.GetValue(15)) };
 
     static MandateEventRow ReadMandateEvent(SqliteDataReader r) => new(
         r.GetInt64(0), r.GetString(1), Sql.Time(r.GetValue(2)), r.GetString(3), r.GetString(4), Sql.S(r.GetValue(5)),

@@ -37,10 +37,10 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
         if (File.Exists(RuntimeCatalog.OverridePath)) File.Delete(RuntimeCatalog.OverridePath);
     }
 
-    static readonly DateTimeOffset Bar0 = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Bar0 = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>The research minutes before the cutoff, from <see cref="Bar0"/>.</summary>
-    const int HoldoutAtBar = 60;
+    internal const int HoldoutAtBar = 60;
 
     /// <summary>
     /// THE HELD-BACK DAYS: a year and a day, each with <see cref="SessionBars"/> minutes at its end. The same calendar as a real default
@@ -49,7 +49,7 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
     const int HeldDays = 366, SessionBars = 30, Bars = HoldoutAtBar + HeldDays * SessionBars;
 
     /// <summary>Buys the dip and sells the rip over bars cycling 96 → 105, three minutes a level: profitable over the held-back months (RefereeVerdictTests).</summary>
-    const string Winning =
+    internal const string Winning =
         "instrument BTCUSDT\nsize fixed 1\ntimeframe 1m\ndata_freshness 2m\nmax_decision_age 30s\nexit when close > 103\nentry when close < 97\n";
 
     /// <summary>The same program the other way up: it loses.</summary>
@@ -69,7 +69,7 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
     });
 
     /// <summary>A puppet step writing a program into the seat's own home: one line per step string, as the puppet writes the rest.</summary>
-    static string Write(string path, string program) => $"write {path} {program}";
+    internal static string Write(string path, string program) => $"write {path} {program}";
 
     /// <summary>
     /// THE APP'S OWN PAPER VENUE over this start's forward-bar ledger — the binding <c>Connectors.Create</c> makes for <c>paper</c> — with its
@@ -88,7 +88,7 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
     /// spans a year, and his cutoff set through the gateway's own <see cref="TradingGateway.SetHoldout"/> (the only writer), which opens
     /// the campaign verdicts are spent from.
     /// </summary>
-    static (DatasetRecord Set, CampaignRow Campaign) OwnersData(TradingGateway gw)
+    internal static (DatasetRecord Set, CampaignRow Campaign) OwnersData(TradingGateway gw)
     {
         var dir = BinanceArchive.DatasetDir("BTCUSDT");
         Directory.CreateDirectory(Path.Combine(dir, "raw"));

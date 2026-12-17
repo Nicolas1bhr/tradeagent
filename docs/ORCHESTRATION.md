@@ -120,6 +120,10 @@ forecasts, kill rules, retry policy, status. A transition is an append-only even
   agent's sub-plans, branches, tools and scratch are its own working files (PRINCIPLES, "Autonomy is the default inside authority").
 - **Leaf mandates** are tasks or explorations. The executor answers the question or says why not and names every deviation and its cost; a finding
   beyond the team's mandate becomes a proposal to its head (ORGANISATION § 4).
+- **Its parent is recorded at the issue** (`org_mandate.under_id`, `U-org-stalls`): the open mandate its decider holds that this one is part of — named by the
+  decider (`under`), else the one its launch is charged to, the one whose line woke that turn, or the only one it holds; where nothing says, none is
+  recorded and the answer says so. A delivery's records are checked down that line: a head may cite what its subtree produced for the mandate it
+  delivers, and nothing produced for another or before it. No authority, envelope or charge follows it.
 - **`operations` stays the owner's** (ORGANISATION § 3): no mandate to it, or to a position working on its behalf, names an instrument, side, size or
   timing — refused at `assign` by the app's validation; an `operations` attempt launched for another position's mandate carries no order permission
   in its effective grant.

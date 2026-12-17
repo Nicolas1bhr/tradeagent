@@ -3423,6 +3423,17 @@ public sealed class Database : IDisposable
             Exec($"INSERT INTO meta(key,value) VALUES('schema_version','{toolCallDurationRung}') ON CONFLICT(key) DO UPDATE SET value='{toolCallDurationRung}';");
         }
 
+        // THE RUNG'S NUMBER, SPELLED ONCE: a unit overtaken renumbers it in Versions, nothing else.
+        const int mandateLineRung = Versions.MandateLineRung;
+        if (have < mandateLineRung)
+        {
+            // THE MANDATE A MANDATE WAS ISSUED UNDER (`U-org-stalls`): one its decider held, open, at the issue. Written in the row's own insert by
+            // `OrgStore` and never updated (the table's own trigger). NULL on every mandate issued before the rung: nothing recorded it then, and
+            // it is not guessed. The column added only where missing and the stamp last, so a crash between them runs this again as a no-op.
+            AddColumnIfMissing("org_mandate", "under_id", "TEXT REFERENCES org_mandate(id)");
+            Exec($"INSERT INTO meta(key,value) VALUES('schema_version','{mandateLineRung}') ON CONFLICT(key) DO UPDATE SET value='{mandateLineRung}';");
+        }
+
         var found = ReadInt("SELECT value FROM meta WHERE key='schema_version'") ?? 0;
         if (found > Versions.DatabaseSchemaVersion)
             throw new TradeAgentException(ErrorCode.STATE_DATABASE_CORRUPT,

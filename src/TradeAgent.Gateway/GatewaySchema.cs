@@ -632,7 +632,7 @@ public static class GatewaySchema
 
         // THE ORGANISATION'S VERBS (U-org-assignments-a; ORCHESTRATION § 2.9): a mandate's life. Each is named apart from the pipe's
         // other ops, and each is served only to a launch whose recorded seat assurance carries the organisation's decision verbs.
-        new(Core.Ops.MandateAssign, "trade mandate assign <holder> <goal> --kind K --due T --allocation A [--shape S] [--scope S] [--retries N] [--exact true]", false,
+        new(Core.Ops.MandateAssign, "trade mandate assign <holder> <goal> --kind K --due T --allocation A [--shape S] [--scope S] [--retries N] [--exact true] [--under M]", false,
             "GIVE SOMEONE IN YOUR OWN SUBTREE A MANDATE: a 'task' with an output shape, or an 'exploration'; what you want found or "
             + "made ('goal', YOUR words, stored as written), by when ('due', an ISO-8601 time), with how much AI spend over its "
             + "whole life ('allocation'), how many clean failures code retries before it wakes you ('retries', default "
@@ -651,6 +651,8 @@ public static class GatewaySchema
                 new("scope", "string", false, $"What is in and out of bounds, in your words: at most {Core.Db.MandateLimits.MaxObjectiveChars:N0} characters."),
                 new("retries", "number", false, $"How many clean failures code handles before it wakes you, 1 to {Core.Db.MandateLimits.MaxRetryLimit}; {Core.Db.MandateLimits.DefaultRetryLimit} when omitted."),
                 new("exact", "string", false, "true: a delivery that names a deviation is refused. false when omitted."),
+                new("under", "string", false, "The open mandate YOU HOLD that this is part of: what its holder produces, you may then cite when you deliver that one. "
+                    + "Omitted, TradeAgent records the one your turn serves, or the only one you hold; the answer's 'under' says which, or that nothing does."),
                 new("forecasts", "string", false, ForecastsArg + " On an assign, a forecast that names no 'subject' is about the mandate being issued — recorded, never scored: you decide it.")
             ]),
         new(Core.Ops.MandateRescope, "trade mandate rescope <mandate> <why> <goal> --kind K --due T --allocation A [--shape S] [--scope S] [--retries N] [--exact true]", false,
@@ -688,14 +690,14 @@ public static class GatewaySchema
             + "app records the work produced — a JSON list of {\"kind\": version | run | ledger | lens, \"id\"} (a lens is "
             + "id@version). TradeAgent SEALS it: its id is the SHA-256 of what you handed back and nothing edits it; a later "
             + "delivery is a new one. It then runs its own checks — the report's size, that every ref exists, that every ref was "
-            + "produced by a launch charged to THIS mandate, and for a task its output shape — and records each. Code triages: a "
+            + "produced by a launch charged to THIS mandate, or to one you or a head below you issued under it, and for a task its output shape — and records each. Code triages: a "
             + "clean failure is retried without waking your decider; a pass, or any deviation you named, wakes it. An exact "
             + "mandate refuses a delivery that names a deviation. Your words are your claims, never TradeAgent's measurements.",
             [
                 new("mandate", "string", true, "The mandate's id."),
                 new("report", "string", true, $"What you found or made, in your words: at most {Core.Db.MandateLimits.ReportLines} lines pass the size check."),
                 new("deviations", "string", false, "A JSON list of {\"what\", \"found\", \"cost\"} — every departure from what was asked, and what you say it cost."),
-                new("refs", "string", false, "A JSON list of {\"kind\", \"id\"} — the app records your work produced: version | run | ledger | lens.")
+                new("refs", "string", false, "A JSON list of {\"kind\", \"id\"} — the app records your work produced, or the work you assigned under this mandate did: version | run | ledger | lens.")
             ]),
         new(Core.Ops.MandateDecline, "trade mandate decline <mandate> <reason> <why>", false,
             "DECLINE A MANDATE YOU HOLD: 'infeasible' or 'ambiguous', and why, in your words. TradeAgent records it, stops "
