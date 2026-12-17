@@ -44,7 +44,7 @@ public static class RoleObjectives
     /// kind is added, removed or derived differently — the attempt that ran under the old meaning stays true about
     /// what it ran under.
     /// </summary>
-    public const int Version = 5;
+    public const int Version = 6;
 
     /// <summary>Operations: every message the owner typed reaches a turn, and that turn's outcome is written.</summary>
     public const string OwnerAnswered = "owner-message-answered";
@@ -107,6 +107,13 @@ public static class RoleObjectives
     /// </summary>
     public const string HeadUnmandated = "head-unmandated";
 
+    /// <summary>
+    /// AN ACTIVE EXECUTOR THIS POSITION ANSWERS FOR, HOLDING NO OPEN MANDATE FROM ANYONE (<c>U-kit-reach</c>, v6): a member of the unit it
+    /// heads, or of one under its own with no active head. The same gap at the last arrow: an executor has no clock, so nothing else ever
+    /// says one is there. Closed by any mandate it is given, or its end. The entity is the executor's position id.
+    /// </summary>
+    public const string ExecutorUnmandated = "executor-unmandated";
+
     /// <summary>The entity of <see cref="PositionWatched"/> when the host has no reading of the book to give.</summary>
     public const string UnreadBook = "the book has not been read";
 
@@ -118,9 +125,9 @@ public static class RoleObjectives
     /// <summary>
     /// The objective kinds a role holds, in this build (<c>U-org-assignments-a</c>, version 3; <c>U-org-verbs-a</c>, version 4 — a
     /// head also owns the proposals it has not yet been woken for; <c>U-head-staffs</c>, version 5 — and a unit under its own with no head,
-    /// or whose head holds no mandate from it): the legacy pair's, each by its
-    /// exact id, unchanged; a HEAD after them (<paramref name="kind"/> as the chart derives it) owns the owner's words addressed to
-    /// it (<c>U-org-wakes</c>), the mandates it holds, and — as a decider — its deliveries to judge, its escalations and its
+    /// or whose head holds no mandate from it; <c>U-kit-reach</c>, version 6 — and an executor it answers for with no open
+    /// mandate): the legacy pair's, each by its exact id, unchanged; a HEAD after them (<paramref name="kind"/> as the chart derives it)
+    /// owns the owner's words addressed to it (<c>U-org-wakes</c>), the mandates it holds, and — as a decider — its deliveries to judge, its escalations and its
     /// mandates past their deadline; a member or the staff owns the mandates it holds and nothing else — an executor's objective is
     /// its open mandate, never the app's clock (ORCHESTRATION § 2.5); a position whose kind is not given holds NONE.
     /// </summary>
@@ -129,7 +136,7 @@ public static class RoleObjectives
         CouncilRoles.Operations => [OwnerAnswered, RequestFinal, PositionWatched, BoundaryAssessed],
         CouncilRoles.Research => [ResearchMandate, VerdictRead, ForwardRunFollowed, BoundaryAssessed],
         _ when kind == OrgPositionKind.Head => [OwnerAnswered, MandateOwed, DeliveryToJudge, EscalationOpen, MandateExpired, ProposalUnread,
-            UnitUnstaffed, HeadUnmandated],
+            UnitUnstaffed, HeadUnmandated, ExecutorUnmandated],
         _ when kind is not null => [MandateOwed],
         _ => []
     };
@@ -210,6 +217,12 @@ public static class RoleObjectives
                 if (kinds.Contains(HeadUnmandated))
                     foreach (var h in org.UnmandatedUnder(role))
                         open.Add(new RoleObjective(HeadUnmandated, h.Head!, new RoleObjectiveUnit(h.Unit.Id, h.Unit.Kind, h.HeadSince!.Value)));
+
+                // AND THE EXECUTORS IT ANSWERS FOR WITH NOTHING ASKED OF THEM (U-kit-reach, v6): its own unit's, whoever hired them, and those
+                // of a unit under it with no active head.
+                if (kinds.Contains(ExecutorUnmandated))
+                    foreach (var e in org.IdleExecutors(role))
+                        open.Add(new RoleObjective(ExecutorUnmandated, e.Position, new RoleObjectiveUnit(e.Unit.Id, e.Unit.Kind, e.Since)));
                 return open;
         }
 

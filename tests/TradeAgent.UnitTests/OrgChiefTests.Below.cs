@@ -62,6 +62,31 @@ public partial class OrgChiefTests
         mine = Show().GetProperty("below").EnumerateArray().Single(u => u.GetProperty("id").GetString() == unit);
         Assert.Equal((head, 1), (mine.GetProperty("head").GetString(), mine.GetProperty("positions").GetInt32()));
 
+        // WHO IS IN IT, BY THE ID A MANDATE IS ADDRESSED TO (U-kit-reach): the count named nobody, so no read after the hiring turn gave a head its
+        // executors' ids. RED at base: "The given key was not present in the dictionary" — no 'who'.
+        var hand = org.Hire(new HireRequest(chief, "turn-test", unit, false, "its first executor", ["hire"], [], [Admissible()]), Now).Position.Id;
+        Exec(db, "UPDATE org_position SET status='active' WHERE id=$id", ("$id", hand));
+        org.Assign(new MandateIssue(chief, null, hand, MandateKind.Task, "measure the skew", null, MandateShape.Report, false, DateTimeOffset.UtcNow.AddDays(3), 5m, 3),
+            DateTimeOffset.UtcNow);
+        static (string?, string?, string?, int) Seen(JsonElement p) => (p.GetProperty("position").GetString(), p.GetProperty("place").GetString(),
+            p.GetProperty("status").GetString(), p.GetProperty("open_mandates").GetInt32());
+        mine = Show().GetProperty("below").EnumerateArray().Single(u => u.GetProperty("id").GetString() == unit);
+        Assert.Equal(new (string?, string?, string?, int)[]
+            {
+                (head, OrgPlace.Head, OrgPositionStatus.Dormant, 0), (hand, OrgPlace.Executor, OrgPositionStatus.Active, 1)
+            }, mine.GetProperty("who").EnumerateArray().Select(Seen));
+
+        // AND THE UNIT'S OWN HEAD, WHO HIRED NONE OF THEM, reads its own: served to the one who heads the unit, and to none of its members.
+        Exec(db, "UPDATE org_position SET status='active' WHERE id=$id", ("$id", head));
+        JsonElement ShowTo(string position)
+        {
+            var show = server.CallAsync(Frame(Ops.OrgShow), position, Funded(db, position, SeatClasses.Harness, unit)).GetAwaiter().GetResult();
+            Assert.True(show.Ok, Json.Write(show.Error));
+            return Body(show);
+        }
+        Assert.Equal([head, hand], ShowTo(head).GetProperty("who").EnumerateArray().Select(p => p.GetProperty("position").GetString()));
+        Assert.False(ShowTo(hand).TryGetProperty("who", out _), "a member was served who else is in its unit");
+
         // A CLOSED CHILD IS NOT LISTED; MORE CHILDREN THAN THE ANSWER HOLDS ARE CUT AND COUNTED.
         Exec(db, "UPDATE org_unit SET status='closed', closed_at=$at WHERE id=$u", ("$u", unit), ("$at", Stamp));
         Assert.DoesNotContain(Show().GetProperty("below").EnumerateArray(), u => u.GetProperty("id").GetString() == unit);

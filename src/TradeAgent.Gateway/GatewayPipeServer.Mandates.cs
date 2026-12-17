@@ -344,9 +344,13 @@ public sealed partial class GatewayPipeServer
         // it again, its vacant head included. Each child not closed, from the chart's rows: its head (or "vacant"), status, own shares, the
         // positions it holds that have not ended and a bounded experiment's collapse date — never a forecast or a probability of anyone's.
         // Served first, inside the same byte bound as the rest, and cut and counted, never dropped in silence.
+        // AND WHO IS IN EACH (U-kit-reach): a count named nobody, so after the turn that hired an executor no read of its head's gave the id a
+        // mandate is addressed to — and a team's head, whose executors the head above hires, was never shown that it has any. The caller's own
+        // unit's positions are served to the one who heads it and to nobody else.
         var children = org.Children(unit.Id);
+        var mine = unit.HeadPositionId == caller ? org.PositionsIn(unit.Id).Select(Seated).ToList() : null;
         var below = new List<object>();
-        long spent = ReplyBytes(ShowOrg(caller, units, below, children.Count, BelowCut(99_999, 99_999), held, decided, "bytes", WidestId, note)) + 64;
+        long spent = ReplyBytes(ShowOrg(caller, units, mine, below, children.Count, BelowCut(99_999, 99_999), held, decided, "bytes", WidestId, note)) + 64;
         string? belowCut = null;
         foreach (var child in children)
         {
@@ -359,6 +363,7 @@ public sealed partial class GatewayPipeServer
                 status = child.Status,
                 shares = new { ai = child.EnvelopeShare, trials = child.TrialShare, verdicts = child.VerdictShare },
                 positions = org.PositionsNotEnded(child.Id),
+                who = org.PositionsIn(child.Id).Select(Seated).ToList(),
                 collapse_by = org.CollapseBy(child.Id)
             };
             var cost = ReplyBytes(row) + 1;
@@ -370,7 +375,7 @@ public sealed partial class GatewayPipeServer
         foreach (var m in open)
         {
             if (held.Count + decided.Count == MandateListMax) { cappedBy = "count"; break; }
-            var mine = m.Holder == caller;
+            var holds = m.Holder == caller;
             var row = new
             {
                 mandate = m.Id,
@@ -385,10 +390,10 @@ public sealed partial class GatewayPipeServer
             var cost = ReplyBytes(row) + 1;
             if (spent + cost > ResearchLedger.MaxReadBytes) { cappedBy = "bytes"; break; }
             spent += cost;
-            (mine ? held : decided).Add(row);
+            (holds ? held : decided).Add(row);
             last = m.Id;
         }
-        return ShowOrg(caller, units, below, children.Count, belowCut, held, decided, cappedBy, cappedBy is null ? null : last, note);
+        return ShowOrg(caller, units, mine, below, children.Count, belowCut, held, decided, cappedBy, cappedBy is null ? null : last, note);
     }
 
     /// <summary>What a cut <c>below</c> says: how many of the units under the caller's it lists, and why the rest are not.</summary>
@@ -396,12 +401,16 @@ public sealed partial class GatewayPipeServer
         $"{served.ToString(CultureInfo.InvariantCulture)} of the {total.ToString(CultureInfo.InvariantCulture)} units under yours are listed: "
         + "the rest did not fit the answer's size bound.";
 
-    static object ShowOrg(string caller, List<object> chain, List<object> below, int belowTotal, string? belowCut, List<object> held,
+    /// <summary>One position of a unit as <c>org-show</c> lists it (<see cref="OrgStore.PositionsIn"/>).</summary>
+    static object Seated(UnitPosition p) => new { position = p.Id, place = p.Place, status = p.Status, open_mandates = p.OpenMandates };
+
+    static object ShowOrg(string caller, List<object> chain, List<object>? who, List<object> below, int belowTotal, string? belowCut, List<object> held,
         List<object> decided, string? cappedBy, string? next, string envelopes) => new
     {
         position = caller,
         unit = chain[0],
         chain,
+        who,
         below,
         below_total = belowTotal,
         below_cut = belowCut,
@@ -413,7 +422,9 @@ public sealed partial class GatewayPipeServer
         cut = Cut(held.Count + decided.Count, cappedBy, next),
         envelopes_note = envelopes,
         note = "Your own place on the chart: your unit, the line above it to the owner, the units directly under yours (a head 'vacant' "
-               + "until one is appointed), and your open mandates. The chart, the "
+               + "until one is appointed), and your open mandates. 'who' names the positions of a unit — of yours, where you head it, and of "
+               + "each under it: an 'executor' is the place that runs code, a 'dormant' one turns once TradeAgent's gate admits it, and one "
+               + "with no open mandate has nothing asked of it. The chart, the "
                + "statuses, the envelopes and the spend are TradeAgent's records; a goal is its issuer's words — 'mandate-show' reads one."
     };
 

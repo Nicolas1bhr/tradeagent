@@ -81,7 +81,7 @@ public partial class CouncilLoopTests
         // THE HIRE WITH ITS HEAD FLAG CLOSES IT.
         org.Hire(new HireRequest(chief, "turn-hire", unit, true, "its first head", ["appoint"], [], [ChartForecast]), now);
         Assert.Empty(OfKind(db, chief, "unit-unstaffed"));
-        Assert.Equal(5, RoleObjectives.Version);
+        Assert.Equal(6, RoleObjectives.Version);
     }
 
     /// <summary>
@@ -126,6 +126,59 @@ public partial class CouncilLoopTests
         Assert.Empty(OfKind(db, chief, "head-unmandated"));
         org.Cancel(work.Id, chief, null, "it was the wrong question", now);
         Assert.Equal(head, Assert.Single(OfKind(db, chief, "head-unmandated")).Entity);
+    }
+
+    /// <summary>
+    /// (e) AN EXECUTOR NOBODY HAS ASKED ANYTHING IS THE OPEN WORK OF THE HEAD THAT ANSWERS FOR IT (<c>U-kit-reach</c>, objectives v6): its unit's own
+    /// head where that one is active — who did not hire it: the head above did — and else the head above. Any open mandate closes it, the head
+    /// above's included; a mandate that ends opens it again; a dormant executor opens none, and neither does a head.
+    ///
+    /// <para>RED at base: "Assert.Single() Failure: The collection was empty" — an executor with no mandate opened nothing for anyone, and an executor
+    /// has no clock of its own. Mutants, each watched red: only the units below read (the team's head is then never told of its own executor); the
+    /// active-head rule dropped (both heads are told of one).</para>
+    /// </summary>
+    [Fact]
+    public void An_executor_with_no_mandate_is_the_open_work_of_the_head_that_answers_for_it()
+    {
+        var now = ChartDay;
+        var (_, db, org, chief) = ChiefHome(() => now);
+        using var _ = db;
+        var (division, head) = Chartered(db, org, chief, now);
+        const string team = "unit-7ea4c0ffee11";
+        Chart(db, "INSERT INTO org_unit(id, parent_id, kind, head_position_id, status, created_at) VALUES($u,$p,'team',NULL,'active',$at)",
+            ("$u", team), ("$p", division), ("$at", now.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
+        string Hired(string id, string status = "active")
+        {
+            Chart(db, "INSERT INTO org_position(id, unit_id, home_dir, status, created_at) VALUES($id,$u,$h,$s,$at)",
+                ("$id", id), ("$u", team), ("$h", $"org/{id}"), ("$s", status), ("$at", now.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
+            return id;
+        }
+        List<RoleObjective> Idle(string of) => OfKind(db, of, "executor-unmandated");
+
+        var hand = Hired("pos-7ea4c0ffee12", "dormant");
+        Assert.Empty(Idle(head));                                              // dormant, it runs nothing anyone could ask of it
+        Chart(db, "UPDATE org_position SET status='active' WHERE id=$id", ("$id", hand));
+
+        // NO HEAD IN THE TEAM: the division's head answers for it, and the chief above is told nothing of it.
+        var idle = Assert.Single(Idle(head));
+        Assert.Equal((hand, team, OrgUnitKind.Team), (idle.Entity, idle.Unit!.Id, idle.Unit.Kind));
+        Assert.Empty(Idle(chief));
+
+        // THE TEAM'S HEAD, ONCE ACTIVE, ANSWERS FOR IT — and no longer the head above, who hired it.
+        var lead = Hired("pos-7ea4c0ffee13", "dormant");
+        Chart(db, "UPDATE org_unit SET head_position_id=$id WHERE id=$u", ("$id", lead), ("$u", team));
+        Assert.Equal(hand, Assert.Single(Idle(head)).Entity);
+        Chart(db, "UPDATE org_position SET status='active' WHERE id=$id", ("$id", lead));
+        Assert.Empty(Idle(head));
+        Assert.Equal(hand, Assert.Single(Idle(lead)).Entity);
+
+        // ANY MANDATE IS WORK: the division's head gives it one, and the team's head has nothing left to ask.
+        var work = org.Assign(Work(head, hand, now), now);
+        Assert.Empty(Idle(lead));
+        org.Cancel(work.Id, head, null, "it was the wrong question", now);
+        Assert.Equal(hand, Assert.Single(Idle(lead)).Entity);
+        Chart(db, "UPDATE org_position SET status='ended' WHERE id=$id", ("$id", hand));
+        Assert.Empty(Idle(lead));
     }
 
     /// <summary>
@@ -180,7 +233,7 @@ public partial class CouncilLoopTests
     public void What_is_wanted_is_said_as_the_seat_calls_its_verbs_and_a_unit_with_members_is_never_called_empty(RuntimeClass runtime)
     {
         const string chief = "pos-c41ef0000001", empty = "unit-c41ef0000002", held = "unit-c41ef0000003", head = "pos-c41ef0000004",
-            under = "unit-c41ef0000005";
+            under = "unit-c41ef0000005", hand = "pos-c41ef0000006";
         var reach = AgentReach.For(chief, runtime);
         var text = new MissionSituation
         {
@@ -190,23 +243,28 @@ public partial class CouncilLoopTests
             [
                 new RoleObjective(RoleObjectives.UnitUnstaffed, empty, new RoleObjectiveUnit(empty, OrgUnitKind.Division, ChartDay)),
                 new RoleObjective(RoleObjectives.UnitUnstaffed, held, new RoleObjectiveUnit(held, OrgUnitKind.Team, ChartDay, Positions: 2)),
-                new RoleObjective(RoleObjectives.HeadUnmandated, head, new RoleObjectiveUnit(under, OrgUnitKind.Division, ChartDay))
+                new RoleObjective(RoleObjectives.HeadUnmandated, head, new RoleObjectiveUnit(under, OrgUnitKind.Division, ChartDay)),
+                new RoleObjective(RoleObjectives.ExecutorUnmandated, hand, new RoleObjectiveUnit(held, OrgUnitKind.Team, ChartDay))
             ],
             Spell = Canon.PacketVerbs(reach)
         }.Text();
         string Line(string id) =>
-            Assert.Single(text.Split('\n'), l => l.StartsWith("  - ", StringComparison.Ordinal) && l.Contains($"`{id}`", StringComparison.Ordinal));
+            Assert.Single(text.Split('\n'), l => l.StartsWith("  - ", StringComparison.Ordinal) && l.Contains($"`{id}`", StringComparison.Ordinal)
+                                                 && (id == hand || !l.Contains($"`{hand}`", StringComparison.Ordinal)));
 
         Assert.Contains("has no head: it stands empty until you appoint one", Line(empty), StringComparison.Ordinal);
         Assert.Contains("has no head until you appoint one: none of the 2 positions it holds is its head", Line(held), StringComparison.Ordinal);
         Assert.DoesNotContain("empty", Line(held), StringComparison.Ordinal);
+        Assert.Contains($"an executor in the team `{held}` since", Line(hand), StringComparison.Ordinal);
+        Assert.Contains("holds no open mandate, so nothing is asked of it", Line(hand), StringComparison.Ordinal);
 
         // EACH LINE NAMES ITS VERB AS THIS SEAT CALLS IT: its tool call where the reach carries the op, words where it does not.
         foreach (var (line, op, none) in new[]
                  {
                      (Line(empty), Ops.OrgHire, "no tool of this seat appoints one"),
                      (Line(held), Ops.OrgHire, "no tool of this seat appoints one"),
-                     (Line(head), Ops.MandateAssign, "no tool of this seat gives it one")
+                     (Line(head), Ops.MandateAssign, "no tool of this seat gives it one"),
+                     (Line(hand), Ops.MandateAssign, "no tool of this seat asks anything of it")
                  })
         {
             if (runtime != RuntimeClass.Cli) Assert.DoesNotContain("`trade ", line, StringComparison.Ordinal);
@@ -223,5 +281,6 @@ public partial class CouncilLoopTests
         Assert.Contains($"`org_hire(unit: {empty}, ", Line(empty), StringComparison.Ordinal);
         Assert.Contains("head: true)`", Line(empty), StringComparison.Ordinal);
         Assert.Contains($"`mandate_assign(holder: {head}, ", Line(head), StringComparison.Ordinal);
+        Assert.Contains($"`mandate_assign(holder: {hand}, ", Line(hand), StringComparison.Ordinal);
     }
 }

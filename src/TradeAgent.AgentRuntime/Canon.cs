@@ -1134,8 +1134,8 @@ public static class Canon
         A turn happens because something happened, and the `## Situation` block names it on its `Why you are awake` line. Under
         it, **what changed** names each observation TradeAgent recorded for you, **what you believe** lists your own open entries
         in the research ledger — claims, never measurements — and **what is wanted** lists the work TradeAgent records as yours{{if leads}}:
-        among it, a unit under yours that has no head, and a head under yours that holds no mandate from you, each with the verb
-        that closes it{{end}}.
+        among it, a unit under yours that has no head, and a head under yours that holds no mandate from you, and an executor
+        you answer for that holds no open mandate, each with the verb that closes it{{end}}.
         The organisation's records owed to you — notes sent to you, deliveries you judge, your own forecasts due and resolved,
         escalations still open — come in the same message inside a byte bound; what does not fit is counted, with the verb that
         lists it. {{if chief}}No one will tell you to begin: a turn of yours ends with an act or with your next wake asked for, and

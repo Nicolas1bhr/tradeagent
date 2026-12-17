@@ -507,6 +507,9 @@ public class OrgLedgerTests
         // Reads of the chart and the mandate ledger (OrgStore.Staffing.cs holds no INSERT, UPDATE or DELETE); no op, door verb or trade verb
         // writes through them.
         mandate = [.. mandate, "Children", "CollapseBy", "PositionsNotEnded", "UnmandatedUnder", "UnstaffedUnder"];
+        // REVISITED, OUT LOUD, BY U-kit-reach: IdleExecutors — the executors a head answers for that hold no open mandate (RoleObjectives v6) —
+        // PositionsIn, org-show's `who`, and OpenMandatesHeldBy, the count both read. Reads of the chart and the mandate ledger, in the same file.
+        mandate = [.. mandate, "IdleExecutors", "OpenMandatesHeldBy", "PositionsIn"];
         Assert.Equal(
             // ActivePositionsBeyondLegacy: the activation gate's one read (U-thinking-seats-a) — a read, not a writer.
             [.. new[] { "ActivePositionsBeyondLegacy", "Ancestors", "FundingChain", "FundingLine", "IsAppPrincipal", "Position", "Positions", "Roster", "Standing", "Subtree", "Unfundable", "UnitOf", "Units" }

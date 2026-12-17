@@ -1661,6 +1661,10 @@ public sealed record MissionSituation
             $"`{o.Entity}`, head of the {u.Kind} `{u.Id}` under yours since {Stamp(u.Since)}, holds no open mandate from you"
             + (MissionLoop.Verb(spell, Ops.MandateAssign, $"{o.Entity} <goal> --kind K --due T --allocation A", $"trade mandate assign {o.Entity} <goal> --kind K --due T --allocation A") is { } assign
                 ? $" — `{assign}` gives it one" : " — no tool of this seat gives it one"),
+        RoleObjectives.ExecutorUnmandated when o.Unit is { } u =>
+            $"`{o.Entity}`, an executor in the {u.Kind} `{u.Id}` since {Stamp(u.Since)}, holds no open mandate, so nothing is asked of it"
+            + (MissionLoop.Verb(spell, Ops.MandateAssign, $"{o.Entity} <goal> --kind K --due T --allocation A", $"trade mandate assign {o.Entity} <goal> --kind K --due T --allocation A") is { } ask
+                ? $" — `{ask}` asks something" : " — no tool of this seat asks anything of it"),
         RoleObjectives.OwnerAnswered => $"an answer to your owner's message `{o.Entity}`",
         RoleObjectives.RequestFinal => $"request `{o.Entity}` in a final state",
         RoleObjectives.PositionWatched => o.Entity == RoleObjectives.UnreadBook

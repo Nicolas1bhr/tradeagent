@@ -223,7 +223,9 @@ forecasts, kill rules, retry policy, status. A transition is an append-only even
 - **Objectives per position kind** (extending `RoleObjectives`): a wake is a divergence between the observed and the desired world. A head owns its
   deliveries to judge, escalations, mandates past their deadline, kill rules triggered and the owner's words addressed to it; an executor owns its
   open mandate and its own requested wakes, never an app timer or heartbeat. A head also owns each unit directly under its own whose head is vacant, and each
-  active head under its own that holds no mandate from it (`U-head-staffs`, objectives v5, after the first 72-hour run's chief chartered and never hired):
+  active head under its own that holds no mandate from it (`U-head-staffs`, objectives v5, after the first 72-hour run's chief chartered and never hired),
+  and each active executor it answers for that holds no open mandate from anyone (`U-kit-reach`, objectives v6): its own unit's, whoever hired them, and
+  those of a unit under its own with no active head:
   they change its packet's "what is wanted", never its clock. **Timescale ceilings** (VISION § 7.5) are policy data — a maximum interval per level, a floor and
   never a heartbeat.
   **The one exception (R30 D21):** the active chief, while no work is moving and nothing is chartered or it asked for no wake, has that one wake at its level's floor in force
@@ -341,7 +343,8 @@ forecasts, kill rules, retry policy, status. A transition is an append-only even
 
 ### 2.9 The broker, the verbs and the rights matrix
 One authority implementation (Law 8): the organisation's verbs join the gateway's pipe ops under the same grant, and domain handlers still validate.
-- **Every position:** `org show` (its own view — unit, chain, mandates, envelope; never the watcher or the audit line), its inbox of deliveries and
+- **Every position:** `org show` (its own view — unit, chain, mandates, envelope, and for a head the positions in its unit and in those directly under it,
+  by id, place, status and open mandates; never the watcher or the audit line), its inbox of deliveries and
   notes, the ledger (built), `decide` and `forecast` (§ 2.11).
 - **Heads:** `assign` (a leaf mandate into its own subtree), `accept` or `reject` a delivery (a rejection names a failed check or a stated defect),
   `rescope`, `cancel`, `escalate`; service requests to another division's head.

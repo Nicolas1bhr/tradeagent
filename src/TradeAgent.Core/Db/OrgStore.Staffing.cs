@@ -3,6 +3,16 @@ namespace TradeAgent.Core.Db;
 /// <summary>A unit directly under one a position heads, with what its staffing reads on the chart (<c>U-head-staffs</c>).</summary>
 public sealed record StaffedUnit(OrgUnitRow Unit, string? Head, DateTimeOffset? HeadSince);
 
+/// <summary>An active executor that holds no open mandate, with the unit it is in and when it was hired (<c>U-kit-reach</c>).</summary>
+public sealed record IdleExecutor(string Position, OrgUnitRow Unit, DateTimeOffset Since);
+
+/// <summary>
+/// ONE POSITION OF A UNIT AS THE HEAD ANSWERABLE FOR IT READS IT (<c>U-kit-reach</c>): its id — the only name <c>mandate-assign</c> takes —
+/// its place (<see cref="OrgPlace.Head"/>, <see cref="OrgPlace.Staff"/> or <see cref="OrgPlace.Executor"/>), its status and how many open
+/// mandates it holds, whoever decides them.
+/// </summary>
+public sealed record UnitPosition(string Id, string Place, string Status, int OpenMandates);
+
 public sealed partial class OrgStore
 {
     // ---- what a head owes the units under its own (RoleObjectives v5, U-head-staffs; D13-hire § 4.1) --------------------------------
@@ -52,6 +62,55 @@ public sealed partial class OrgStore
                 found.Add(new StaffedUnit(unit, sitting, position.CreatedAt));
         }
         return (IReadOnlyList<StaffedUnit>)found;
+    });
+
+    /// <summary>
+    /// EVERY ACTIVE EXECUTOR <paramref name="head"/> ANSWERS FOR THAT HOLDS NO OPEN MANDATE, whoever would decide it (<c>U-kit-reach</c>): the
+    /// members of the unit it heads, and those of a unit under its own with no ACTIVE head to give them work. An executor has no clock — it
+    /// turns for a mandate and its own requests alone — so one nobody is told of sleeps for good; and a team's head never hired its
+    /// executors, the head above it did, so its own packet is where it first reads that it has one. Any open mandate closes it, the head
+    /// above's included: the executor then has work. A dormant one runs nothing yet. Rows only.
+    /// </summary>
+    public IReadOnlyList<IdleExecutor> IdleExecutors(string head) => db.Read(_ =>
+    {
+        var positions = Positions();
+        bool Led(OrgUnitRow u) => u.HeadPositionId is { } h && positions.Any(p => p.Id == h && p.Status == OrgPositionStatus.Active);
+        var answersFor = Units().Where(u => u.HeadPositionId == head && u.Status != OrgUnitStatus.Closed)
+            .Concat(UnitsUnder(head).Where(u => u.Kind != OrgUnitKind.Staff && !Led(u)));
+        return (IReadOnlyList<IdleExecutor>)
+        [
+            .. from unit in answersFor
+               from p in positions
+               where p.UnitId == unit.Id && p.Id != unit.HeadPositionId && p.Status == OrgPositionStatus.Active
+                     && !CouncilRoles.IsKnown(p.Id) && OpenMandatesHeldBy(p.Id) == 0
+               select new IdleExecutor(p.Id, unit, p.CreatedAt)
+        ];
+    });
+
+    /// <summary>
+    /// THE POSITIONS OF <paramref name="unitId"/> THAT HAVE NOT ENDED, its head first, then in the order they were hired — what <c>org-show</c>
+    /// lists of the caller's own unit and of each under it (<c>U-kit-reach</c>). Read in one snapshot.
+    /// </summary>
+    public IReadOnlyList<UnitPosition> PositionsIn(string unitId) => db.Read(_ =>
+    {
+        if (Units().FirstOrDefault(u => u.Id == unitId) is not { } unit) return (IReadOnlyList<UnitPosition>)[];
+        return
+        [
+            .. Positions().Where(p => p.UnitId == unitId && p.Status != OrgPositionStatus.Ended)
+                .OrderBy(p => p.Id == unit.HeadPositionId ? 0 : 1)
+                .Select(p => new UnitPosition(p.Id,
+                    p.Id == unit.HeadPositionId ? OrgPlace.Head : unit.Kind == OrgUnitKind.Staff ? OrgPlace.Staff : OrgPlace.Executor,
+                    p.Status, OpenMandatesHeldBy(p.Id)))
+        ];
+    });
+
+    /// <summary>How many open mandates <paramref name="holder"/> holds, whoever decides them.</summary>
+    public int OpenMandatesHeldBy(string holder) => db.Read(_ =>
+    {
+        var closing = MandateEventKind.Closing.Select((_, i) => $"$c{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}").ToArray();
+        using var c = db.Cmd($"SELECT COUNT(*) FROM org_mandate m WHERE m.holder = $holder AND {LatestStatus} NOT IN ({string.Join(",", closing)})",
+            [("$holder", (object?)holder), .. closing.Select((n, i) => (n, (object?)MandateEventKind.Closing[i]))]);
+        return Convert.ToInt32(c.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
     });
 
     /// <summary>
