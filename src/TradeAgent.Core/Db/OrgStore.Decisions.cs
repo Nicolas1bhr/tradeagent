@@ -140,6 +140,12 @@ public static class ForecastVocabulary
         _ => []
     };
 
+    /// <summary>
+    /// EVERY PREDICATE WITH ITS OWN TARGETS, IN WORDS (<c>U-kit-reach</c>): what a verb that takes a forecast, and a refusal of one that could not
+    /// be read, say. "target" alone left a caller to guess the one word the store checks.
+    /// </summary>
+    public static string InWords { get; } = string.Join("; ", Predicates.Select(p => $"{p}: {string.Join(" | ", Targets(p))}"));
+
     /// <summary>Whether <paramref name="predicate"/> is one of the version this build writes.</summary>
     public static bool IsKnown(string? predicate) => predicate is not null && Array.IndexOf(Predicates, predicate) >= 0;
 

@@ -16,9 +16,11 @@ public static class GatewaySchema
     public sealed record OpSpec(string Op, string Cli, bool Mutating, string Description, ArgSpec[] Args);
 
     /// <summary>What a 'forecasts' argument is (<c>U-org-decisions</c>).</summary>
-    const string ForecastsArg = "A JSON list of forecasts TradeAgent resolves from its own records, each {\"predicate\": verdict-class | "
-                                + "mandate-state | unit-admissible, \"subject\": the version, mandate or unit id (left out, null and \"\" all name none), \"target\", \"by\": an ISO-8601 time, "
-                                + "\"probability\": 0 to 1}; see 'forecast-add'.";
+    static readonly string ForecastsArg =
+        "A JSON list of forecasts TradeAgent resolves from its own records, each {\"predicate\", \"target\", \"by\", \"probability\", \"subject\"}: "
+        + $"a predicate with one of its own targets ({Core.Db.ForecastVocabulary.InWords}), \"by\" an ISO-8601 time to come, at most "
+        + $"{Core.Db.DecisionLimits.ForecastHorizon.TotalDays:N0} days ahead, \"probability\" 0 to 1, and \"subject\" the version, mandate or unit "
+        + "id (left out, null and \"\" all name none).";
 
     public static object Describe(GatewayStatus? status = null) => new
     {
@@ -846,22 +848,25 @@ public static class GatewaySchema
             ]),
 
         new(Core.Ops.OrgHire, "trade org hire <unit> <rationale> --forecasts JSON [--head true] [--refs JSON] [--options JSON]", false,
-            "HIRE A POSITION into a unit whose PARENT you head (a team's head does not grow its own team; its parent's head does), or "
-            + "appoint one to that unit's VACANT head ('head': true — replacing a head is a different operation, not this one). The "
+            "HIRE A POSITION into a unit whose PARENT you head (a team's head does not grow its own team; its parent's head does): an "
+            + "EXECUTOR — a member, whose seat is a sealed workspace with a shell, the one place code and the owner's kit run — or, with "
+            + "'head': true, the unit's VACANT head, whose seat has no shell (replacing a head is a different operation, not this one). The "
             + "position ACTIVATES ITSELF in the same write when its seat is a broker or cell seat the activation gate admits (a proven "
             + "cell on this host, its seat's assurance, the unconfined seats) and one turn of it fits its unit's AI envelope and the "
-            + "day-total today — TradeAgent then wakes it and you once each; otherwise it stays DORMANT and the answer says why. "
+            + "day-total today — TradeAgent then wakes it and you once each; otherwise it stays DORMANT, the answer says why, and "
+            + "TradeAgent puts the same question again until the answer is yes. "
             + "TradeAgent mints its id and home. Your 'rationale' and 'options' are claims; 'forecasts' carries at "
             + "least one (a 'unit-admissible' with its subject left empty is the unit). It must EARN its place: the unit's first "
             + "position, a hire inside a unit chartered as a bounded experiment before its collapse date, or current work of your subtree "
             + "cited in 'refs'. One write — or refused in words with nothing written: at most 10 positions that have not ended in the "
             + "organisation, at most 5 members in a unit, never into a closed unit, and nothing in `operations`' division (a two-seat act "
-            + "of the security board). It places no order and moves no money.",
+            + "of the security board). It is no structural change, so the week's limit on those does not count it. It places no order and "
+            + "moves no money.",
             [
                 new("unit", "string", true, "The unit to hire into: one whose parent you head."),
                 new("rationale", "string", true, "Why — written as your own 'decision' entry in the research ledger, marked claim."),
                 new("forecasts", "string", true, ForecastsArg + " At least one."),
-                new("head", "string", false, "true to appoint the new position to the unit's vacant head; false (a member) when omitted."),
+                new("head", "string", false, "true to appoint the new position to the unit's vacant head; false (a member, an executor) when omitted."),
                 new("refs", "string", false, "A JSON list of {\"kind\": run | promotion | delivery | …, \"id\"}: the current work the hire earns its place on."),
                 new("options", "string", false, "A JSON list of the options you weighed, in your words; the act itself when omitted.")
             ]),

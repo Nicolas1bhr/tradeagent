@@ -292,7 +292,7 @@ public sealed partial class GatewayPipeServer
     /// </summary>
     static IReadOnlyList<ForecastClaim> ForecastClaims(IpcRequest req, string arg)
     {
-        if (req.Args is null || !req.Args.TryGetValue(arg, out var raw) || raw.ValueKind == JsonValueKind.Null) return [];
+        if (ListArg(req, arg) is not { } raw) return [];
         JsonElement list;
         try
         {
@@ -329,9 +329,19 @@ public sealed partial class GatewayPipeServer
         }
         return claims;
 
-        string Shape() => $"'{arg}' is a JSON list of forecasts, each {{\"predicate\": {string.Join(" | ", ForecastVocabulary.Predicates)}, "
-                          + "\"subject\" (left out, null and \"\" all name none), \"target\", \"by\": an ISO-8601 time, \"probability\": 0 to 1}. Nothing was written.";
+        string Shape() => $"'{arg}' is a JSON list of forecasts, each {{\"predicate\", \"target\", \"by\", \"probability\", \"subject\"}}: a predicate with one of its "
+                          + $"own targets ({ForecastVocabulary.InWords}), \"by\" an ISO-8601 time, \"probability\" 0 to 1, \"subject\" an id (left out, null and \"\" "
+                          + "all name none). Nothing was written.";
     }
+
+    /// <summary>
+    /// A LIST ARGUMENT AS THE FRAME CARRIES IT, or null where it carries none: left out, null and an empty text are one thing — the schema
+    /// declares a list as text, and a caller with nothing to list fills it with "" (<c>U-kit-reach</c>). Anything else is the reader's to judge.
+    /// </summary>
+    static JsonElement? ListArg(IpcRequest req, string arg) =>
+        req.Args is null || !req.Args.TryGetValue(arg, out var raw) || raw.ValueKind == JsonValueKind.Null
+        || (raw.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(raw.GetString()))
+            ? null : raw;
 
     /// <summary>A probability as a frame states it — a JSON number or its text — read exactly, never rounded; the range is the store's.</summary>
     static decimal Probability(JsonElement raw)
@@ -369,7 +379,7 @@ public sealed partial class GatewayPipeServer
     /// </summary>
     static IReadOnlyList<string> TextList(IpcRequest req, string arg)
     {
-        if (req.Args is null || !req.Args.TryGetValue(arg, out var raw) || raw.ValueKind == JsonValueKind.Null) return [];
+        if (ListArg(req, arg) is not { } raw) return [];
         JsonElement list;
         try
         {

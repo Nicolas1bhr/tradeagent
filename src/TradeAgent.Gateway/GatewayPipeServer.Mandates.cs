@@ -648,7 +648,7 @@ public sealed partial class GatewayPipeServer
     /// </summary>
     static IReadOnlyList<T> Claims<T>(IpcRequest req, string arg, string[] keys, Func<IReadOnlyDictionary<string, string>, T> make)
     {
-        if (req.Args is null || !req.Args.TryGetValue(arg, out var raw) || raw.ValueKind == System.Text.Json.JsonValueKind.Null) return [];
+        if (ListArg(req, arg) is not { } raw) return [];
         System.Text.Json.JsonElement list;
         try
         {

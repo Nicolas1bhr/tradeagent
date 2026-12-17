@@ -118,6 +118,34 @@ public partial class OrgStructureTests
         Assert.EndsWith(" first", Detail(db, again.EventId), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// (4e) A HEAD REFUSED ITS OWN UNIT IS TOLD WHOSE IT IS TO STAFF, AND WHAT IT MAY STAFF ITSELF (<c>U-kit-reach</c>): the rule stands — only the head of the
+    /// parent hires — and its refusal now says that head is reached by an escalation and, to a division's head, that a unit under its own is its to
+    /// hire into, members as much as heads. A team's head, and one whose units would be a layer too deep, is told no such thing, because it
+    /// would be refused that too.
+    /// <para>RED at base: "only the parent unit's head charters, hires, appoints, …" and nothing more: a head that needed an executor read that
+    /// there is no way to one.</para>
+    /// </summary>
+    [Fact]
+    public void A_head_refused_its_own_unit_is_told_who_staffs_it_and_what_it_may_staff()
+    {
+        using var db = Chart();
+        var org = new OrgStore(db);
+        string Refused(string unit, string caller) => Assert.Throws<TradeAgentException>(() => org.Hire(HireAsk(unit, caller: caller), Now)).Message;
+
+        var division = Refused(Div, Head);
+        Assert.Contains("an escalation reaches that head", division, StringComparison.Ordinal);
+        Assert.Contains("Into a unit under it you hire yourself, a member as much as a head", division, StringComparison.Ordinal);
+        Assert.Equal(Team(db, org), Assert.Single(org.Units(), u => u.Kind == OrgUnitKind.Team && u.ParentId == Div).Id);   // and it may: the next line
+        org.Hire(HireAsk(org.Units().Single(u => u.Kind == OrgUnitKind.Team && u.ParentId == Div).Id), Now);
+
+        var deeper = Refused(Sub, SubHead);
+        Assert.Contains("an escalation reaches that head", deeper, StringComparison.Ordinal);
+        Assert.DoesNotContain("you hire yourself", deeper, StringComparison.Ordinal);
+        // SOMEONE WHO HEADS NEITHER IS TOLD NOTHING ABOUT A UNIT OF ITS OWN.
+        Assert.DoesNotContain("You head", Refused(Sub, Member), StringComparison.Ordinal);
+    }
+
     static string Detail(Database db, long eventId) => db.Read(_ =>
     {
         using var c = db.Cmd("SELECT detail FROM org_event WHERE id = $id", ("$id", eventId));

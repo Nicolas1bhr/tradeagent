@@ -53,8 +53,8 @@ public sealed partial class GatewayPipeServer
                   + "structural change was spent; dates alone do not make a new act, and nor do other words for the same terms asked from a "
                   + "later turn while nobody has been hired into it. To charter a second unit, give it its own terms (its share, its "
                   + "forecasts, the work it cites), or hire into the one that stands first."
-                : "Chartered: the unit's id is TradeAgent's, its head is vacant until you hire into it with 'org-hire' and its head flag, "
-                  + "and its AI share is a fraction of your unit's envelope. The charter is your 'charter' decision — the rationale your "
+                : "Chartered: the unit's id is TradeAgent's, its head is vacant until you hire into it with the hire's head flag — a hire "
+                  + "without the flag is an executor, the place that runs code — and its AI share is a fraction of your unit's envelope. The charter is your 'charter' decision — the rationale your "
                   + "own ledger entry, marked claim — and its unit-admissible forecast resolves at its date from the referee's verdicts "
                   + "on versions the unit's launches funded. It counts toward the organisation's two structural changes a week."
         };
@@ -62,7 +62,9 @@ public sealed partial class GatewayPipeServer
 
     /// <summary>
     /// HIRES A POSITION INTO A UNIT WHOSE PARENT THE CALLER HEADS, or appoints one to its VACANT head (<see cref="OrgStore.Hire"/>).
-    /// The position is DORMANT: it runs nothing until it is activated, and activation is no organisation verb's.
+    /// The position is DORMANT: it runs nothing until it is activated, and activation is no organisation verb's. The answer says which
+    /// place it has and whether its seat runs code, as the host declares that seat (<c>U-kit-reach</c>): a head and an executor are hired by the
+    /// same verb, one flag apart, and only one of them can compute.
     /// </summary>
     object OrgHire(AgentContext ctx, IpcRequest req)
     {
@@ -72,10 +74,15 @@ public sealed partial class GatewayPipeServer
             Require(req, "rationale"), TextList(req, "options"), OrgRefs(req), ForecastClaims(req, "forecasts")), DateTimeOffset.UtcNow,
             id => Gateway.SelfActivationRefusal(id, caller, ctx.AttemptId), RewakeFloors.Of(Gateway.Policy));
         var active = hired.Dormant is null;
+        string? seat;
+        try { seat = Gateway.SeatFactsOf?.Invoke(hired.Position.Id)?.DeclaredClass; }
+        catch (Exception) { seat = null; }
         return new
         {
             position = hired.Position.Id,
             unit = hired.Position.UnitId,
+            place = Gateway.Org.PositionsIn(hired.Position.UnitId).FirstOrDefault(p => p.Id == hired.Position.Id)?.Place,
+            runs_code = seat is null ? (bool?)null : SeatClasses.RunsShell(seat),
             status = hired.Position.Status,
             home = hired.Position.HomeDir,
             dormant_because = hired.Dormant,

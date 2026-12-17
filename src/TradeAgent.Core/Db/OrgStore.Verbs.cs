@@ -352,9 +352,12 @@ public sealed partial class OrgStore
                             + " A hire with its head flag only fills a vacant head.");
         }
         var op = r.AsHead ? OrgOperation.Appoint : OrgOperation.Hire;
-        var right = OrgRights.Answer(op, OrgRights.ReservedOf(op, unit, line), OrgRights.RelationOf(op, r.Caller, unit, line));
+        var relation = OrgRights.RelationOf(op, r.Caller, unit, line);
+        var right = OrgRights.Answer(op, OrgRights.ReservedOf(op, unit, line), relation);
         var what = r.AsHead ? $"appointing the head of {OrgEnvelopes.NameOf(unit.Id)}" : $"hiring into {OrgEnvelopes.NameOf(unit.Id)}";
-        if (OrgRights.Refusal(right, what) is { } notYours) throw Forbidden(notYours);
+        if (OrgRights.Refusal(right, what) is { } notYours)
+            throw Forbidden(relation == OrgRelation.HeadOfTarget && right.Answer == OrgRightAnswer.NotYours
+                ? $"{notYours} {WhoStaffsYours(unit, line)}" : notYours);
 
         if (unit.Status == OrgUnitStatus.Closed)
             throw Refused($"{OrgEnvelopes.NameOf(unit.Id)} is closed: nobody is hired into a closed unit.");
@@ -379,7 +382,8 @@ public sealed partial class OrgStore
         else if (ExperimentUntil(unit.Id) is { } collapse && collapse > now) route = $"experiment collapse_by={Sql.T(collapse)}";
         else if (current.Count > 0) route = "evidence " + string.Join(",", current.Select(x => $"{x.Kind}:{x.Id}"));
         else throw Refused(EarningWords($"a hire into {OrgEnvelopes.NameOf(unit.Id)}, which "
-                                       + (inUnit.Count > 0 ? "has positions already," : "has had its first position already (one that has since ended),"), subtree));
+                                       + (inUnit.Count > 0 ? "has positions already," : "has had its first position already (one that has since ended),"), subtree,
+                                       "hire into a unit chartered as a bounded experiment, before its collapse date"));
 
         if (r.Forecasts.Count is 0 or > DecisionLimits.MaxForecasts)
             throw Refused($"a hire carries 1 to {DecisionLimits.MaxForecasts.ToString(CultureInfo.InvariantCulture)} forecasts — such as "
@@ -424,6 +428,17 @@ public sealed partial class OrgStore
         }
         return new Hired(Position(id)!, decision, forecasts, eventId, dormant);
     });
+
+    /// <summary>
+    /// WHAT IS OPEN TO A HEAD THAT ASKED TO STAFF ITS OWN UNIT (<c>U-kit-reach</c>), said with the refusal: the head above hires into it and an
+    /// escalation reaches that head; and, where the chart still carries a manager layer below (<see cref="Charter"/>), a unit under it is
+    /// its own to hire into. The rule is unchanged — read alone, "only the parent unit's head" told a head who needed an executor that there
+    /// is no way to one.
+    /// </summary>
+    static string WhoStaffsYours(OrgUnitRow unit, IReadOnlyList<OrgUnitRow> line) =>
+        $"You head {OrgEnvelopes.NameOf(unit.Id)} itself: the head above it hires into it, and an escalation reaches that head."
+        + (unit.Kind != OrgUnitKind.Team && line.Count + 2 <= OrgBounds.ManagerLayers
+            ? " Into a unit under it you hire yourself, a member as much as a head: charter one there if it has none." : "");
 
     /// <summary>
     /// THE COLLAPSE DATE OF A UNIT CHARTERED AS A BOUNDED EXPERIMENT, read from its <c>chartered</c> event — whose detail the app
@@ -483,14 +498,20 @@ public sealed partial class OrgStore
     {
         var kinds = OrgEventKind.Structural.Select((_, i) => $"$k{i.ToString(CultureInfo.InvariantCulture)}").ToArray();
         using var c = db.Cmd($"""
-            SELECT COUNT(*) FROM org_event
+            SELECT at FROM org_event
              WHERE kind IN ({string.Join(",", kinds)}) AND decider NOT IN ($app, $owner) AND at > $since
+             ORDER BY at DESC, id DESC
             """, [("$app", (object?)OrgDecider.App), ("$owner", OrgDecider.Owner), ("$since", Sql.T(now.AddDays(-7))),
                 .. kinds.Select((k, i) => (k, (object?)OrgEventKind.Structural[i]))]);
-        var made = Convert.ToInt32(c.ExecuteScalar(), CultureInfo.InvariantCulture);
-        return made < OrgBounds.StructuralPerWeek ? null
-            : $"the organisation has made {made.ToString(CultureInfo.InvariantCulture)} structural changes in the last seven days, the most "
-              + $"it makes in a week ({OrgBounds.StructuralPerWeek.ToString(CultureInfo.InvariantCulture)}: a charter, a close, a merge).";
+        var made = new List<DateTimeOffset>();
+        using (var r = c.ExecuteReader()) while (r.Read()) made.Add(Sql.Time(r.GetValue(0)));
+        if (made.Count < OrgBounds.StructuralPerWeek) return null;
+        // WHEN THE WEEK HAS ROOM AGAIN, AND WHAT IT NEVER HELD BACK (U-kit-reach): the change that frees it is the second newest, seven days on.
+        var frees = made[OrgBounds.StructuralPerWeek - 1].AddDays(7);
+        return $"the organisation has made {made.Count.ToString(CultureInfo.InvariantCulture)} structural changes in the last seven days, the most "
+               + $"it makes in a week ({OrgBounds.StructuralPerWeek.ToString(CultureInfo.InvariantCulture)}: a charter, a close, a merge). The next "
+               + $"can be made after {frees.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC. A hire is not one of them: a "
+               + "position is still hired into a unit that stands.";
     }
 
     /// <summary>
@@ -527,11 +548,12 @@ public sealed partial class OrgStore
         return Convert.ToInt64(c.ExecuteScalar(), CultureInfo.InvariantCulture) != 0;
     }
 
-    static string EarningWords(string act, IReadOnlyList<string> subtree) =>
+    static string EarningWords(string act, IReadOnlyList<string> subtree,
+        string otherwise = "charter it as a funded, bounded experiment with a collapse date") =>
         $"{act} must earn its place (the earning test): cite current work of your subtree "
         + $"({(subtree.Count == 0 ? "you head none" : string.Join(", ", subtree))}) — a run its launches funded, a promotion of a version "
         + $"such a run ran, or a delivery on one of its mandates, recorded in the last {OrgBounds.EarningWindow.TotalDays.ToString(CultureInfo.InvariantCulture)} "
-        + "days — or charter it as a funded, bounded experiment with a collapse date. Nothing cited is current work of yours.";
+        + $"days — or {otherwise}. Nothing cited is current work of yours.";
 
     /// <summary>
     /// AN ACTIVATION'S TWO WAKES (<c>U-org-autonomy</c>; gap 5): one <see cref="MissionEventKind.Activated"/> to the position, and one to the head

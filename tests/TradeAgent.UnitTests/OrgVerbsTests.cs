@@ -37,6 +37,29 @@ public partial class OrgAssignmentTests
         return m;
     }
 
+    // ---- what a verb says of itself to a seat with no command line (U-kit-reach) ----------------------------------------------------
+
+    /// <summary>
+    /// A DOOR VERB NAMES OTHER VERBS AS THE DOOR SERVES THEM, AND SAYS EVERY WORD ITS ARGUMENTS CHECK. The schema is written for the pipe; a seat that has only
+    /// the door's tools was sent to 'forecast-add' — no tool of its own — for the one thing a hire is refused without, a forecast's target.
+    /// <para>RED at base: org_hire's 'forecasts' read "…, \"target\", …; see 'forecast-add'."</para>
+    /// </summary>
+    [Fact]
+    public void A_door_verb_names_others_as_the_door_does_and_states_a_forecasts_targets()
+    {
+        var door = BrokerDoor.OrganisationVerbs(() => null).ToDictionary(v => v.Op!, v => Json.Write(new { v.Spec.Description, v.Spec.Parameters }), StringComparer.Ordinal);
+        foreach (var (op, text) in door)
+            foreach (var other in Ops.Organisation.Concat(Ops.Board).Where(o => o.Contains('-', StringComparison.Ordinal)))
+                Assert.False(System.Text.RegularExpressions.Regex.IsMatch(text, $"['\u0027]{other}['\u0027]") || text.Contains($"\\u0027{other}\\u0027", StringComparison.Ordinal),
+                    $"{op} names '{other}', which is no tool of a seat on the door");
+        foreach (var op in new[] { Ops.OrgHire, Ops.OrgCharter, Ops.OrgRetire })
+            foreach (var predicate in ForecastVocabulary.Predicates)
+                foreach (var target in ForecastVocabulary.Targets(predicate))
+                    Assert.Contains(target, door[op][door[op].IndexOf(predicate + ":", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        // AND WHICH HIRE RUNS CODE, in the verb's own words.
+        Assert.Contains("the one place code and the owner", door[Ops.OrgHire], StringComparison.Ordinal);
+    }
+
     // ---- item 1: mandate-rescope -----------------------------------------------------------------------------------
 
     /// <summary>

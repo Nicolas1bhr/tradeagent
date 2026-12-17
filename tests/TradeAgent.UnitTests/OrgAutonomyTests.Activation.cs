@@ -343,6 +343,65 @@ public partial class OrgAutonomyTests
         Assert.Equal(OrgPositionStatus.Dormant, org.Position(moved)!.Status);
     }
 
+    /// <summary>
+    /// (2g) THE SAME HIRE, HOWEVER A CALLER FILLS ITS OPTIONAL FIELDS (<c>U-kit-reach</c>): an optional argument sent as null, and a list sent as an empty
+    /// text, are one left out — a model that fills a tool's every field writes exactly these. What is really wrong is still refused, in words that name
+    /// the one word to use: a forecast's target is said with the predicate it belongs to, and a required argument sent as null is said to be missing.
+    ///
+    /// <para>RED at base: <c>"head": null</c> → "'head' must be true or false — '' is neither"; <c>"refs": ""</c> → "'refs' is not JSON"; and a
+    /// forecast with no target was answered with the bare word "target".</para>
+    /// </summary>
+    [Fact]
+    public async Task A_hire_is_read_the_same_whether_its_optional_fields_are_left_out_null_or_empty()
+    {
+        var (gw, db, server) = await Pipe();
+        await using var _gw = gw;
+        using var _db = db;
+        await using var _server = server;
+        Host(gw, db, id => new OrgStore(db).Standing(id)?.Kind == OrgPositionKind.Member ? SeatClasses.Cell : SeatClasses.Broker);
+        var launch = Launch(db, Head);
+        var n = 0;
+        IpcRequest Ask(params (string Key, object? Value)[] more)
+        {
+            var frame = HireFrame(SubUnit(db, $"team-a7a7c1{n++:x2}"));
+            frame.Args!.Remove("head");
+            foreach (var (key, value) in more) frame.Args[key] = JsonSerializer.SerializeToElement(value);
+            return frame;
+        }
+
+        var refusedFor = new List<string>();
+        var answers = new List<JsonElement>();
+        foreach (var fields in new (string Key, object? Value)[][]
+                 {
+                     [], [("head", null)], [("refs", "")], [("options", "")], [("refs", null), ("options", null), ("head", null)],
+                     [("refs", "[]"), ("options", "[]"), ("head", "false")], [("head", false)]
+                 })
+        {
+            var hired = await server.CallAsync(Ask(fields), Head, launch);
+            if (!hired.Ok) { refusedFor.Add($"{string.Join(", ", fields.Select(f => $"{f.Key}={JsonSerializer.Serialize(f.Value)}"))}: {hired.Error?.Message}"); continue; }
+            answers.Add(Body(hired));
+            Exec(db, "UPDATE org_position SET status = 'ended' WHERE id = $p", ("$p", Body(hired).GetProperty("position").GetString()));
+        }
+        Assert.True(refusedFor.Count == 0, "the same hire was refused for how its optional fields were filled:\n" + string.Join("\n", refusedFor));
+        // AND THE ANSWER SAYS WHICH PLACE IT IS, AND WHETHER ITS SEAT RUNS CODE.
+        Assert.All(answers, a => Assert.Equal((OrgPlace.Executor, true), (a.GetProperty("place").GetString(), a.GetProperty("runs_code").GetBoolean())));
+        var lead = await server.CallAsync(Ask(("head", "true")), Head, launch);
+        Assert.Equal((OrgPlace.Head, false), (Body(lead).GetProperty("place").GetString(), Body(lead).GetProperty("runs_code").GetBoolean()));
+
+        async Task<string> Refused(IpcRequest frame)
+        {
+            var refused = await server.CallAsync(frame, Head, launch);
+            Assert.False(refused.Ok);
+            return refused.Error!.Message;
+        }
+        Assert.Contains("'unit' is required", await Refused(Ask(("unit", null))), StringComparison.Ordinal);
+        Assert.Contains("must be true or false", await Refused(Ask(("head", "maybe"))), StringComparison.Ordinal);
+        Assert.Contains("'refs' is not JSON", await Refused(Ask(("refs", "none"))), StringComparison.Ordinal);
+        Assert.Contains("is not an argument", await Refused(Ask(("seat", null))), StringComparison.Ordinal);
+        var untargeted = await Refused(Ask(("forecasts", "[{\"predicate\": \"unit-admissible\", \"by\": \"2030-01-01T00:00:00Z\", \"probability\": 0.4}]")));
+        Assert.Contains("unit-admissible: admitted | none", untargeted, StringComparison.Ordinal);
+    }
+
     static bool Absent(System.Text.Json.JsonElement e, string name) =>
         !e.TryGetProperty(name, out var v) || v.ValueKind == System.Text.Json.JsonValueKind.Null;
 }

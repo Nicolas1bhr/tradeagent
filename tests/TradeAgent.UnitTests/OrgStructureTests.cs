@@ -395,8 +395,14 @@ public partial class OrgStructureTests
         }), StringComparison.Ordinal);
         // EACH ITS OWN REASON (U-wake-fairness): the same charter again is the same act, which the test above owns.
         org.Charter(Ask(share: 0.2m, collapse: Now.AddDays(60)) with { Rationale = "a second family" }, Metered, Now.AddMinutes(1));
-        Assert.Contains("the most it makes in a week", Assert.Throws<TradeAgentException>(() =>
-            org.Charter(Ask(share: 0.2m, collapse: Now.AddDays(60)) with { Rationale = "a third family" }, Metered, Now.AddMinutes(2))).Message, StringComparison.Ordinal);
+        var refused = Assert.Throws<TradeAgentException>(() =>
+            org.Charter(Ask(share: 0.2m, collapse: Now.AddDays(60)) with { Rationale = "a third family" }, Metered, Now.AddMinutes(2))).Message;
+        Assert.Contains("the most it makes in a week", refused, StringComparison.Ordinal);
+        // AND IT SAYS WHEN THERE IS ROOM, AND WHAT IT NEVER HOLDS BACK (U-kit-reach): the first of the two ages out seven days on, and a hire is not
+        // counted — it goes into a unit that stands, this week. RED at base: the refusal named neither.
+        Assert.Contains($"The next can be made after {Now.AddDays(7).UtcDateTime:yyyy-MM-dd HH:mm} UTC", refused, StringComparison.Ordinal);
+        Assert.Contains("A hire is not one of them", refused, StringComparison.Ordinal);
+        Assert.Equal(first.Unit.Id, org.Hire(HireAsk(first.Unit.Id), Now.AddMinutes(3)).Position.UnitId);
         // A WEEK LATER THE THROTTLE HAS ROOM AGAIN.
         org.Charter(Ask(share: 0.2m, collapse: Now.AddDays(60)) with { Rationale = "a third family" }, Metered, Now.AddDays(8));
     }

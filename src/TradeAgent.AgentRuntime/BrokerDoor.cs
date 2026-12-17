@@ -241,11 +241,23 @@ public sealed class BrokerDoor : IAsyncDisposable
         var described = Gateway.GatewaySchema.Ops();
         return [.. ops.Select(op =>
         {
-            var spec = described.Single(o => o.Op == op);
+            var spec = AsTheDoorNames(described.Single(o => o.Op == op));
             var name = VerbName(op);
             return new DoorVerb(new ToolSpec(name, spec.Description, GrantedWorkerTools.OpArgsSchema(spec)),
                 (grant, arguments, ct) => RunOrganisationVerb(op, name, server, grant, arguments, ct)) { Op = op };
         })];
+    }
+
+    /// <summary>
+    /// A VERB'S DESCRIPTION WITH EVERY OTHER VERB IT NAMES AS THIS DOOR SERVES IT (<c>U-kit-reach</c>): the schema is written for the pipe, whose
+    /// op is <c>'mandate-assign'</c>, and a seat with no command line has only <c>mandate_assign</c> — told to see the first, it is told
+    /// of a tool it was never given. Quoted names alone, so no other word of the text is touched.
+    /// </summary>
+    static Gateway.GatewaySchema.OpSpec AsTheDoorNames(Gateway.GatewaySchema.OpSpec spec)
+    {
+        static string Said(string text) => Ops.Organisation.Concat(Ops.Board).Aggregate(text, (t, op) =>
+            t.Replace($"'{op}'", $"'{VerbName(op)}'", StringComparison.Ordinal));
+        return spec with { Description = Said(spec.Description), Args = [.. spec.Args.Select(a => a with { Description = Said(a.Description) })] };
     }
 
     /// <summary>

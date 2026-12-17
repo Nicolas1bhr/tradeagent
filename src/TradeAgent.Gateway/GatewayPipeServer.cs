@@ -1445,6 +1445,7 @@ public sealed partial class GatewayPipeServer(TradingGateway gateway, string tok
 
         try
         {
+            if (Core.Ops.IsOrganisation(req.Op)) NullIsLeftOut(req);
             object? data = req.Op switch
             {
                 Core.Ops.Status      => ForCaller(await gateway.StatusAsync(ct), ctx),
@@ -4897,6 +4898,21 @@ public sealed partial class GatewayPipeServer(TradingGateway gateway, string tok
     /// (<c>ResearchLedgerOverPipeTests.A_ledger_read_is_bounded_and_says_where_it_stopped</c> quotes the bytes).</para>
     /// </summary>
     static long ReplyBytes(object piece) => Encoding.UTF8.GetByteCount(Json.Write(piece));
+
+    /// <summary>
+    /// AN ORGANISATION VERB'S DECLARED ARGUMENT SENT AS JSON <c>null</c> IS ONE LEFT OUT (<c>U-kit-reach</c>). A model that fills every field of a
+    /// tool's schema writes null for "none", and read as a value it refused a well-meant act: <c>"head": null</c> was "neither true nor false",
+    /// <c>"collapse_by": null</c> no ISO-8601 time, <c>"shape": null</c> a shape an exploration may not have. A required one is then said to
+    /// be missing, by name. Not for an order op, whose rule stands (<see cref="NamedFlag"/>, <see cref="IpcRequest.Dec"/>): there a field
+    /// named with no value may not become a default. An argument the op does not declare stays, for <see cref="OnlyDeclared"/> to refuse.
+    /// </summary>
+    static void NullIsLeftOut(IpcRequest req)
+    {
+        if (req.Args is not { Count: > 0 } args || args.Values.All(v => v.ValueKind != System.Text.Json.JsonValueKind.Null)) return;
+        var declared = GatewaySchema.Ops().Single(o => o.Op == req.Op).Args;
+        req.Args = args.Where(a => a.Value.ValueKind != System.Text.Json.JsonValueKind.Null || declared.All(d => d.Name != a.Key))
+            .ToDictionary(a => a.Key, a => a.Value, args.Comparer);
+    }
 
     /// <summary>
     /// EVERY ARGUMENT THE OP DOES NOT DECLARE IS REFUSED, and nothing is written or read.
