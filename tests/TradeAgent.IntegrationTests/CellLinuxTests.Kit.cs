@@ -1,5 +1,10 @@
+using System.Text.Json;
 using TradeAgent.AgentRuntime;
+using TradeAgent.Connectors.Fake;
 using TradeAgent.Core;
+using TradeAgent.Core.Db;
+using TradeAgent.Gateway;
+using TradeAgent.Security;
 using Xunit;
 
 namespace TradeAgent.Tests.Integration;
@@ -77,5 +82,74 @@ public partial class CellLinuxTests
         // THE CONTROL, OUTSIDE ANY CELL: the same writes succeed as the test's own user, so the denials above are the cell's.
         var outside = await Outside("/usr/bin/python3", [probe, .. args]);
         Says(outside, "write-open kit-new-file", "write-open tools-new-file", "write-open skill-rewrite");
+    }
+
+    /// <summary>
+    /// THE LAST ARROW, WHOLE (<c>U-kit-reach</c>): AN EXECUTOR WITH A MANDATE RUNS A KIT TOOL BY ITS NAME IN ITS CELL AND HANDS ITS DECIDER WHAT THE TOOL SAID.
+    /// The product's own turn — the class the chart's kind gives it, the gate, the meter, <c>StartInCell</c>, the pinned codex, Landlock — with the owner's
+    /// kit installed in the app's home as he installs it and nothing told to the session about it: the tool is found because the cell's
+    /// policy puts it on the PATH. The answer is not the case's: the mock model repeats what the tool call returned, in a <c>mandate_deliver</c> through the app's
+    /// door under the launch's own grant; and the head that asked reads it in its packet. What the decision to ask takes is
+    /// <c>OrganisationLoopKitTests.A_question_that_needs_the_kit_reaches_an_executor_and_its_answer_comes_back_to_the_chief</c>.
+    /// </summary>
+    [LinuxFact]
+    public async Task An_executor_runs_a_kit_tool_by_name_in_its_cell_and_delivers_what_it_said()
+    {
+        PlatformIsACells();
+        const string tool = "fixture-sum-of-squares", head = "pos-e7ec0e0a", team = "team-e7ec0e0a";
+        var src = Directory.CreateTempSubdirectory("ta-fixture-kit-").FullName;
+        Directory.CreateDirectory(Path.Combine(src, Kit.ToolsDir));
+        File.WriteAllText(Path.Combine(src, Kit.IndexFile),
+            $"{{\"kit\": 1, \"name\": \"Fixture kit\", \"skills\": [], \"tools\": [{{\"name\": \"{tool}\", \"description\": \"the sum of the squares of two whole numbers\"}}]}}");
+        File.WriteAllText(Path.Combine(src, Kit.ToolsDir, tool), "#!/bin/sh\necho \"sum of squares: $(( $1 * $1 + $2 * $2 ))\"\n");
+        var (kit, refusal) = Kit.Install(src);
+        Directory.Delete(src, recursive: true);
+        Require(kit is not null, $"the fixture kit installed in the app's home: {refusal}");
+        try
+        {
+            GatewayPipeServer? served = null;
+            await using var w = await Executor_("kit", meter: true, server: () => served);
+            await using var gateway = new TradingGateway(w.Db, new FakeConnector(new FakeBroker()), new HealthRegistry());
+            await using var server = new GatewayPipeServer(gateway, IpcToken.Ensure(), "ta-kit-" + Guid.NewGuid().ToString("n")[..12]);
+            served = server;
+            Assert.Equal(SeatPlan.CellClass, w.Session.SeatClass);
+
+            // ITS HEAD, OF A TEAM THE EXECUTOR IS IN, AND THE QUESTION.
+            void Chart(string sql, params (string, object?)[] ps) => w.Db.Write(_ => { using var c = w.Db.Cmd(sql, ps); return c.ExecuteNonQuery(); });
+            const string at = "2026-10-22T12:00:00.0000000Z";
+            Chart("INSERT INTO org_unit(id, parent_id, kind, head_position_id, status, created_at) VALUES($t, $p, 'team', NULL, 'active', $at)", ("$t", team), ("$p", OrgIds.Research), ("$at", at));
+            Chart("INSERT INTO org_position(id, unit_id, home_dir, status, created_at) VALUES($h, $t, $d, 'active', $at)", ("$h", head), ("$t", team), ("$d", $"org/{head}"), ("$at", at));
+            Chart("UPDATE org_unit SET head_position_id = $h WHERE id = $t", ("$h", head), ("$t", team));
+            Chart("UPDATE org_position SET unit_id = $t WHERE id = $e", ("$t", team), ("$e", Executor));
+            var org = new OrgStore(w.Db);
+            var now = DateTimeOffset.UtcNow;
+            var mandate = org.Assign(new MandateIssue(head, null, Executor, MandateKind.Task, "the sum of the squares of 3 and 4, from the kit's tool", null,
+                MandateShape.Report, false, now.AddDays(1), 1m, 2), now).Id;
+
+            var canon = File.ReadAllText(Path.Combine(w.Home, Canon.CliFile));
+            Assert.Contains($"on your PATH, run by name:\n  - `{tool}`", canon, StringComparison.Ordinal);
+            var (ended, outputs) = await ExecutorTurn(w,
+            [
+                Exec("k1", $"command -v {tool}; {tool} 3 4"),
+                new
+                {
+                    type = "function_call", call_id = "k2", @namespace = $"mcp__{BrokerSeat.DoorServer}", name = BrokerDoor.VerbName(Ops.MandateDeliver),
+                    // '*' AND NOT '+', which the serializer writes as an escape the mock's pattern would read as itself.
+                    arguments = JsonSerializer.Serialize(new { mandate, report = "The kit's tool answered: {{out:k1:(sum of squares: [0-9]*)}}" })
+                }
+            ], metered: true);
+            var k1 = Out(outputs, "k1", ended);
+            Assert.Contains(kit!.ToolPath(tool), k1, StringComparison.Ordinal);      // the owner's kit's own tool, and no other of that name
+            Assert.Contains("sum of squares: 25", k1, StringComparison.Ordinal);
+            Assert.Equal(0, ended.ExitCode);
+
+            // SEALED UNDER THE LAUNCH THAT RAN IT, ON A CELL SEAT; AND READ BY WHO ASKED.
+            var delivery = Assert.Single(org.Deliveries(mandate));
+            Assert.Equal((Executor, "The kit's tool answered: sum of squares: 25"), (delivery.Author, delivery.Report));
+            Assert.Equal(SeatClasses.Cell, new AiAttemptStore(w.Db).Get(delivery.Attempt!)!.SeatClass);
+            Assert.Equal(MandateEventKind.Delivered, org.MandateStatus(mandate));
+            Assert.Contains("The kit's tool answered: sum of squares: 25", PositionPacket.Compose(w.Db, head, DateTimeOffset.UtcNow, Canon.CommandLineVerbs)!.Text, StringComparison.Ordinal);
+        }
+        finally { Kit.Remove(); }
     }
 }

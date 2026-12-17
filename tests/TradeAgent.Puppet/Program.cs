@@ -19,6 +19,8 @@ using TradeAgent.Tests.PuppetIo;
 // again once they run out; a position with no script answers "Nothing to do." Steps, one string each:
 //   trade <args…>          runs the `trade` on PATH with these words ("…" keeps spaces, \" is a quote kept as itself); its exit
 //                          code and output are logged
+//   on-path <PATH> <name> <args…>   runs the program <name> as found on <PATH> and with no other environment — what a seat that runs code
+//                          does with a tool it was told of by name (U-kit-reach); its exit code and output are logged
 //   write <path> <text…>   writes text to a file under the home (out/… for a publication)
 //   usage <in> <cached> <out>   reports token usage as codex does (turn.completed), so the session's own parser meters it
 //   final <text…>          the turn's answer (an agent_message item)
@@ -30,8 +32,9 @@ using TradeAgent.Tests.PuppetIo;
 //   crash                  dies at once, with nothing flushed and no answer
 // In any step, {prompt:PATTERN} is replaced by PATTERN's first group as matched in this turn's prompt — what the seat was told, never
 // the database (U-org-scorecards-b fix pass 1); PATTERN holds no '}'. A pattern the prompt does not match ends the turn with code 4.
-// {out:PATTERN} is the same over what this turn's `trade` steps printed, the latest first — an id a verb answered, read back as a seat
-// reads its own command's output (U-loop-e2e); unmatched, code 4 likewise.
+// {canon:PATTERN} is the same over the canon in the home (AGENTS.md), which a seat's own program reads by that name (U-kit-reach).
+// {out:PATTERN} is the same over what this turn's `trade` and `on-path` steps printed, the latest first — an id a verb answered, read back as a
+// seat reads its own command's output (U-loop-e2e); unmatched, code 4 likewise.
 // What it did is written beside the scripts: <key>.<n>.prompt (the prompt as received) and <key>.<n>.log (one JSON line per
 // step that has a result). <dir>/launches.log gains a line before anything else, on every start but the version probe.
 
@@ -70,11 +73,14 @@ var n = NextTurn(scripts, key);
 PuppetFiles.Write(Path.Combine(scripts, $"{key}.{n}.prompt"), prompt, new UTF8Encoding(false));
 var log = Path.Combine(scripts, $"{key}.{n}.log");
 
+var canonFile = Path.Combine(home, "AGENTS.md");
+var canon = File.Exists(canonFile) ? File.ReadAllText(canonFile) : "";
 var items = 0;
 var printed = new List<string>();
 foreach (var scripted in StepsFor(scripts, key, n))
 {
-    if (FromPrompt(scripted, prompt) is not { } prompted || FromOutput(prompted, printed) is not { } step)
+    if (From(scripted, "{prompt:", prompt) is not { } prompted || From(prompted, "{canon:", canon) is not { } told
+        || FromOutput(told, printed) is not { } step)
     {
         Log(log, new JsonObject { ["step"] = "prompt", ["unmatched"] = scripted });
         return 4;
@@ -98,6 +104,24 @@ foreach (var scripted in StepsFor(scripts, key, n))
                 }
             });
             Log(log, new JsonObject { ["step"] = "trade", ["args"] = new JsonArray([.. words.Select(w => (JsonNode?)w)]),
+                ["exit"] = code, ["stdout"] = stdout, ["stderr"] = stderr });
+            break;
+        }
+        case "on-path":
+        {
+            var words = Words(rest);
+            var (code, stdout, stderr) = Run(OnPath(words[1], words[0]), words[1], words.Skip(2), words[0]);
+            printed.Insert(0, stdout);
+            Emit(new JsonObject
+            {
+                ["type"] = "item.completed",
+                ["item"] = new JsonObject
+                {
+                    ["id"] = $"puppet_cmd_{++items}", ["type"] = "command_execution", ["command"] = string.Join(' ', words.Skip(1)),
+                    ["aggregated_output"] = stdout, ["exit_code"] = code, ["status"] = code == 0 ? "completed" : "failed"
+                }
+            });
+            Log(log, new JsonObject { ["step"] = "on-path", ["args"] = new JsonArray([.. words.Skip(1).Select(w => (JsonNode?)w)]),
                 ["exit"] = code, ["stdout"] = stdout, ["stderr"] = stderr });
             break;
         }
@@ -188,15 +212,14 @@ static List<string> StepsFor(string scripts, string key, int n)
     return [.. turn.Select(s => s?.GetValue<string>() ?? "")];
 }
 
-/// <summary>The step with each {prompt:PATTERN} replaced by PATTERN's first group in the prompt, or null where the prompt does not match.</summary>
-static string? FromPrompt(string step, string prompt)
+/// <summary>The step with each PATTERN after <paramref name="open"/> replaced by its first group in <paramref name="text"/>, or null where that does not match.</summary>
+static string? From(string step, string open, string text)
 {
-    const string open = "{prompt:";
     for (var at = step.IndexOf(open, StringComparison.Ordinal); at >= 0; at = step.IndexOf(open, StringComparison.Ordinal))
     {
         var end = step.IndexOf('}', at);
         if (end < 0) return null;
-        var match = System.Text.RegularExpressions.Regex.Match(prompt, step[(at + open.Length)..end]);
+        var match = System.Text.RegularExpressions.Regex.Match(text, step[(at + open.Length)..end]);
         if (!match.Success || match.Groups.Count < 2) return null;
         step = step[..at] + match.Groups[1].Value + step[(end + 1)..];
     }
@@ -260,16 +283,27 @@ static List<string> Words(string s)
 /// THE `trade` ON PATH, found as a shell finds it, run with the puppet's own environment — the launch's grant, the pipe, the
 /// home — by inheritance, exactly as a vendor CLI's shell would run it.
 /// </summary>
-static (int Code, string Out, string Err) Trade(List<string> words)
+static (int Code, string Out, string Err) Trade(List<string> words) =>
+    Run(OnPath("trade", Environment.GetEnvironmentVariable("PATH") ?? ""), "trade", words, null);
+
+/// <summary>One program run to its end; <paramref name="onlyPath"/> set, with that PATH and nothing else of this process's environment.</summary>
+static (int Code, string Out, string Err) Run(string? exe, string name, IEnumerable<string> words, string? onlyPath)
 {
-    var exe = OnPath("trade");
-    if (exe is null) return (127, "", "trade: not found on PATH");
+    if (exe is null) return (127, "", $"{name}: not found on PATH");
     var psi = new ProcessStartInfo(exe)
     {
         RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
         UseShellExecute = false, CreateNoWindow = true
     };
     foreach (var w in words) psi.ArgumentList.Add(w);
+    if (onlyPath is not null)
+    {
+        // WINDOWS STARTS NO PROGRAM WITHOUT ITS OWN NAMES; they are the system's, and a cell's policy carries them too.
+        foreach (var key in psi.Environment.Keys.Where(k => !k.Equals("SystemRoot", StringComparison.OrdinalIgnoreCase)
+                     && !k.Equals("ComSpec", StringComparison.OrdinalIgnoreCase) && !k.Equals("PATHEXT", StringComparison.OrdinalIgnoreCase)).ToList())
+            psi.Environment.Remove(key);
+        psi.Environment["PATH"] = onlyPath;
+    }
     using var p = Process.Start(psi)!;
     p.StandardInput.Close();
     var so = p.StandardOutput.ReadToEndAsync();
@@ -277,18 +311,18 @@ static (int Code, string Out, string Err) Trade(List<string> words)
     if (!p.WaitForExit(TimeSpan.FromMinutes(2)))
     {
         try { p.Kill(entireProcessTree: true); } catch (Exception) { /* gone */ }
-        return (124, so.IsCompleted ? so.Result : "", "trade did not answer within two minutes");
+        return (124, so.IsCompleted ? so.Result : "", $"{name} did not answer within two minutes");
     }
     return (p.ExitCode, so.Result, se.Result);
 }
 
-static string? OnPath(string name)
+static string? OnPath(string name, string path)
 {
     var names = OperatingSystem.IsWindows()
         ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries)
-            .Select(ext => name + ext.ToLowerInvariant()).Prepend(name + ".exe").Distinct().ToArray()
+            .Select(ext => name + ext.ToLowerInvariant()).Prepend(name + ".exe").Prepend(name).Distinct().ToArray()
         : [name];
-    foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+    foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         foreach (var n in names)
         {
             var candidate = Path.Combine(dir, n);

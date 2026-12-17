@@ -62,7 +62,7 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
 
     static string Word(object value) => JsonSerializer.Serialize(value).Replace("\"", "\\\"", StringComparison.Ordinal);
 
-    static string Forecasts() => Word(new[]
+    internal static string Forecasts() => Word(new[]
     {
         new { predicate = ForecastVocabulary.UnitAdmissible, target = ForecastVocabulary.Admitted,
             by = DateTimeOffset.UtcNow.AddDays(45).ToString("O"), probability = 0.4m }
@@ -75,7 +75,7 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
     /// THE APP'S OWN PAPER VENUE over this start's forward-bar ledger — the binding <c>Connectors.Create</c> makes for <c>paper</c> — with its
     /// book in a file of this life's own (the product's default is one per home, and this assembly shares one home between its classes).
     /// </summary>
-    static Func<Database, TradeAgent.ConnectorSdk.ITradingConnector> PaperVenue(string book) => db => new PaperConnector(new PaperConnectorOptions
+    internal static Func<Database, TradeAgent.ConnectorSdk.ITradingConnector> PaperVenue(string book) => db => new PaperConnector(new PaperConnectorOptions
     {
         Source = new ForwardBarSource(new ForwardBarStore(db)),
         BookFile = book,
@@ -125,13 +125,13 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
         return (gw.Datasets.ById(id)!, campaign!);
     }
 
-    static List<JsonObject> TradeSteps(PuppetLife life, string role, int turn) =>
+    internal static List<JsonObject> TradeSteps(PuppetLife life, string role, int turn) =>
         [.. life.Log(role, turn).Where(s => (string?)s["step"] == "trade")];
 
-    static string Said(JsonObject step) => $"{(string?)step["stdout"]}{(string?)step["stderr"]}";
+    internal static string Said(JsonObject step) => $"{(string?)step["stdout"]}{(string?)step["stderr"]}";
 
     /// <summary>Every <c>trade</c> step of <paramref name="role"/>'s <paramref name="turn"/>-th turn answered 0, or the failure says which and why.</summary>
-    static void Served(PuppetLife life, string role, int turn, int expected)
+    internal static void Served(PuppetLife life, string role, int turn, int expected)
     {
         var steps = TradeSteps(life, role, turn);
         foreach (var s in steps)
@@ -139,7 +139,7 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
         Assert.True(steps.Count == expected, $"{role} turn {turn} ran {steps.Count} trade steps, not {expected}: {string.Join(" | ", life.Log(role, turn).Select(l => l.ToJsonString()))}");
     }
 
-    static int Ended(PuppetLife life, string role) => life.AttemptsOf(role).Count(a => a.State == AiAttemptState.ENDED);
+    internal static int Ended(PuppetLife life, string role) => life.AttemptsOf(role).Count(a => a.State == AiAttemptState.ENDED);
 
     /// <summary>
     /// THE LOOP, END TO END, AND ITS LOSING BRANCH. A fresh home on the founding board policy (paper) and the app's own paper venue; the
@@ -450,7 +450,7 @@ public class OrganisationLoopTests(ITestOutputHelper output) : IDisposable
         output.WriteLine($"loop: {life.Counts()} in {(DateTimeOffset.UtcNow - started).TotalSeconds:F0} s");
     }
 
-    static string Decider(Database db, string kind, string position) => db.Read(_ =>
+    internal static string Decider(Database db, string kind, string position) => db.Read(_ =>
     {
         using var c = db.Cmd("SELECT decider FROM org_event WHERE kind = $k AND position_id = $p", ("$k", kind), ("$p", position));
         return (string)c.ExecuteScalar()!;

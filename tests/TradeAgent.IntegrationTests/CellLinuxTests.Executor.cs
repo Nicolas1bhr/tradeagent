@@ -8,6 +8,7 @@ using System.Text.Json;
 using TradeAgent.AgentRuntime;
 using TradeAgent.Core;
 using TradeAgent.Core.Db;
+using TradeAgent.Gateway;
 using TradeAgent.Security;
 using Xunit;
 
@@ -165,7 +166,10 @@ public partial class CellLinuxTests
         new CellProofStore(db).Record(RouteA.Provider, CellBenchmark.Profile(RouteA.Provider, CellPlatform.Read(), BenchPin),
             egress ?? CellBenchmark.ProvedEgress);
 
-    static async Task<ExecutorWorld> Executor_(string name, string role = Executor, string? declaredClass = null, bool meter = false)
+    /// <param name="server">The app's pipe server once the row has one over this world's database: the door then serves the organisation's verbs behind the
+    /// recorded assurance, as the app composes it. Null: the harness's own tools alone.</param>
+    static async Task<ExecutorWorld> Executor_(string name, string role = Executor, string? declaredClass = null, bool meter = false,
+        Func<GatewayPipeServer?>? server = null)
     {
         PlatformIsACells();
         var exe = InstalledCodex();
@@ -196,7 +200,7 @@ public partial class CellLinuxTests
         // THE POSITION'S HOME, AS A START BUILDS IT: under the app's workspace, the cell's canon written for an executor.
         var kind = new OrgStore(db).Standing(role)?.Kind;
         var home = WorkspaceBuilder.Build(new WorkspaceContext("Simulator (built in)", true, null, TradingMode.PAPER, true, null,
-            new RiskPolicy(), ConnectorIsBuiltInSimulator: true, Role: role, Kind: kind));
+            new RiskPolicy(), ConnectorIsBuiltInSimulator: true, Role: role, Kind: kind, Kit: Kit.Granted()));
 
         var register = new SeatRegister
         {
@@ -222,8 +226,10 @@ public partial class CellLinuxTests
             Tools = grant =>
             {
                 if (world is not null) Interlocked.Increment(ref world.ToolsServed);
-                return BrokerDoor.ToolsFor(grant, _ => home, () => null, null);
-            }
+                return BrokerDoor.ToolsFor(grant, _ => home, server ?? (() => null), null);
+            },
+            Verbs = server is null ? [] : BrokerDoor.OrganisationVerbs(server),
+            VerbGate = server is null ? BrokerDoor.NoRecordedAssurance : BrokerDoor.RecordedAssurance(id => new AiAttemptStore(db).Get(id))
         };
         door.Start();
         var presence = new AgentPresence();
