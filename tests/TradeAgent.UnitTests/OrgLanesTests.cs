@@ -658,6 +658,11 @@ public class OrgLanesTests : IDisposable
         public void StartPaperDeploymentsDue(DateTimeOffset now) => Interlocked.Increment(ref Deployments);
         public string? RuntimeFor(string role) => Runtimes.GetValueOrDefault(role);
 
+        /// <summary>What the loop said of a position to whoever waits on it (<c>U-org-stalls</c>): why it cannot be started, or null that it ran.</summary>
+        public List<(string Role, string? Why)> Told { get; } = [];
+        public void PositionHeld(string role, string why, DateTimeOffset now) { lock (Told) Told.Add((role, why)); }
+        public void PositionRan(string role, DateTimeOffset now) { lock (Told) Told.Add((role, null)); }
+
         /// <summary>The admission for (role, wakes), or null to admit it.</summary>
         public Func<string, IReadOnlyList<string>, AiAdmission?>? Admit { get; set; }
 
@@ -770,6 +775,9 @@ public class OrgLanesTests : IDisposable
 
         public Action<string>? OnSend { get; init; }
 
+        /// <summary>Set: the launch is refused at its last check, before any work.</summary>
+        public TurnRefusal? Late { get; set; }
+
         /// <summary>Set: every turn ends failed with this exit code, an ordinary failure.</summary>
         public int FailWith { get; set; }
 
@@ -782,8 +790,8 @@ public class OrgLanesTests : IDisposable
             try { if (Hold is { } hold) await hold.Task.WaitAsync(ct); }
             finally { grant?.Dispose(); }
             var limit = Limit;
-            TurnEnded?.Invoke(new AgentTurnEnded(limit is null ? FailWith : 1, TimeSpan.FromSeconds(1), "", DateTimeOffset.UtcNow)
-                { Limit = limit });
+            TurnEnded?.Invoke(new AgentTurnEnded(limit is null && Late is null ? FailWith : 1, TimeSpan.FromSeconds(1), "", DateTimeOffset.UtcNow)
+                { Limit = limit, GateRefused = Late is { } late ? new LateRefusal(late, BeforeAnyWork: true) : null });
         }
 
         /// <summary>A fresh <see cref="Inside"/>, for the next turn to complete.</summary>

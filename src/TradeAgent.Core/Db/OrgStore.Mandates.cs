@@ -136,15 +136,27 @@ public static class MandateEventKind
     /// </summary>
     public const string Proposed = "proposed";
 
+    /// <summary>
+    /// The host could not start its holder, in the host's words (<c>U-org-stalls</c>; <see cref="OrgStore.HolderHeld"/>). Said of the holder, never a
+    /// status: the mandate owes and admits as before, and its wakes are kept.
+    /// </summary>
+    public const string HolderHeld = "holder-held";
+
+    /// <summary>Its holder ran again after that: the evidence names the event it ends (<see cref="OrgStore.HolderRuns"/>). Never a status.</summary>
+    public const string HolderRuns = "holder-runs";
+
     public static readonly string[] All = [Issued, Delivered, Retry, Escalated, Declined, Accepted, Rejected, Cancelled, Expired, Rescoped,
-        Proposed];
+        Proposed, HolderHeld, HolderRuns];
 
     /// <summary>
-    /// THE EVENTS THAT RECORD A CLAIM AND NEVER A STATUS (<c>U-org-verbs-a</c>): a mandate's status is its latest event that is NOT
-    /// one of these, so a proposal changes nothing the mandate owes, admits or is judged on — every status reader skips them
-    /// (<see cref="IsStatus"/>, and <see cref="OrgStore"/>'s SQL by <c>e.kind &lt;&gt; 'proposed'</c>).
+    /// THE EVENTS THAT RECORD SOMETHING BESIDE THE MANDATE AND NEVER A STATUS (<c>U-org-verbs-a</c>, a proposal; <c>U-org-stalls</c>, a holder the host
+    /// cannot start): a mandate's status is its latest event that is NOT one of these, so none changes what the mandate owes, admits or
+    /// is judged on — every status reader skips them (<see cref="IsStatus"/>, and <see cref="OrgStore"/>'s SQL by <see cref="AnnotationSql"/>).
     /// </summary>
-    public static readonly string[] Annotations = [Proposed];
+    public static readonly string[] Annotations = [Proposed, HolderHeld, HolderRuns];
+
+    /// <summary><see cref="Annotations"/> as an SQL list: this class's own constants, and nothing else.</summary>
+    internal const string AnnotationSql = "'" + Proposed + "','" + HolderHeld + "','" + HolderRuns + "'";
 
     /// <summary>Whether an event of <paramref name="kind"/> is a status — anything but an <see cref="Annotations"/> claim.</summary>
     public static bool IsStatus(string? kind) => kind is not null && Array.IndexOf(Annotations, kind) < 0;
@@ -309,8 +321,8 @@ public sealed partial class OrgStore
     /// A MANDATE'S STATUS AS SQL, for a query aliasing the mandate <c>m</c>: the kind of its latest event that is not a claim
     /// (<see cref="MandateEventKind.Annotations"/>) — a proposal never becomes a status.
     /// </summary>
-    const string LatestStatus = "(SELECT kind FROM org_mandate_event e WHERE e.mandate_id = m.id AND e.kind <> '"
-                                + MandateEventKind.Proposed + "' ORDER BY e.id DESC LIMIT 1)";
+    const string LatestStatus = "(SELECT kind FROM org_mandate_event e WHERE e.mandate_id = m.id AND e.kind NOT IN ("
+                                + MandateEventKind.AnnotationSql + ") ORDER BY e.id DESC LIMIT 1)";
 
     /// <summary>A new mandate id: the prefix and twelve random hex digits.</summary>
     public static string MintMandate() =>
@@ -499,6 +511,7 @@ public sealed partial class OrgStore
         RecordMandateFence(m.Id, now);
         new MissionEventStore(db).CloseMandateWakes(m.Id, now, MissionEventDisposition.Withdrawn, $"the mandate was cancelled: {why}");
         ProposalJudged(m, now, $"its decider cancelled the mandate: {why}");
+        HoldOver(m.Id, now, "the mandate was cancelled");
         return cancelled;
     });
 
@@ -532,6 +545,7 @@ public sealed partial class OrgStore
         new MissionEventStore(db).CloseMandateWakes(m.Id, now, MissionEventDisposition.Withdrawn,
             $"the mandate was re-scoped into {successor.Id}: {why}");
         ProposalJudged(m, now, $"its decider re-scoped the mandate into {successor.Id}");
+        HoldOver(m.Id, now, $"the mandate was re-scoped into {successor.Id}");
         var issued = AppendMandateEvent(successor.Id, now, MandateEventKind.Issued, caller, attempt, null, [m.Id]);
         RaiseMandateWake(successor, issued, now);
         return (rescoped, successor);
@@ -967,6 +981,7 @@ public sealed partial class OrgStore
         var accepted = AppendMandateEvent(m.Id, now, MandateEventKind.Accepted, caller, attempt, null, [d.Id]);
         new MissionEventStore(db).CloseMandateWakes(m.Id, now, MissionEventDisposition.Withdrawn, $"its decider accepted delivery {d.Id}");
         ProposalJudged(m, now, $"its decider accepted delivery {d.Id}");
+        HoldOver(m.Id, now, $"its decider accepted delivery {d.Id}");
         return accepted;
     });
 
@@ -1065,6 +1080,7 @@ public sealed partial class OrgStore
                         $"its deadline {m.Deadline:u} passed with nothing accepted", []);
                     new MissionEventStore(db).CloseMandateWakes(m.Id, now, MissionEventDisposition.Withdrawn, "the mandate expired");
                     ProposalJudged(m, now, "the mandate expired");
+                    HoldOver(m.Id, now, "the mandate expired");
                     new MissionEventStore(db).Raise(MissionEventIds.Escalation(m.Id, expired.Id), MissionEventKind.Escalation, now,
                         payload: m.Id, role: m.Decider);
                     return 1;
@@ -1074,6 +1090,11 @@ public sealed partial class OrgStore
                 // always reaches the head), whatever the mandate's status — a proposal is a claim beside it, never a status: ONE
                 // `proposal` wake, keyed by the lost wake and the launch, so a second pass raises nothing; never while one is untaken,
                 // never for a turn that ENDED (it had the finding in front of it), and never once a judgment closed the proposal.
+                // AND THAT ITS HOLDER CANNOT BE STARTED (U-org-stalls), the same way: said once, to a turn that read it.
+                if (OpenHold(m.Id) is { } hold && !Shown(m.Decider, hold.Id) && LostWake(m, MissionEventKind.Escalation, MissionEventKind.Escalation) is { } untold
+                    && MissionEventIds.IsHolderHeld(untold.Id))
+                    new MissionEventStore(db).Raise(MissionEventIds.Rejudge(untold.Id, untold.ConsumedBy!), MissionEventKind.Escalation, now, payload: m.Id, role: m.Decider);
+
                 var proposal = LostProposal(m) is { } taken
                     && new MissionEventStore(db).Raise(MissionEventIds.Rejudge(taken.Id, taken.ConsumedBy!), MissionEventKind.Proposal,
                         now, payload: m.Id, role: m.Decider) ? 1 : 0;
@@ -1463,8 +1484,8 @@ public sealed partial class OrgStore
     /// <summary>A mandate's status: the kind of its latest event that is not a claim (a proposal), or null for no such mandate.</summary>
     public string? MandateStatus(string mandateId) => db.Read(_ =>
     {
-        using var c = db.Cmd("SELECT kind FROM org_mandate_event WHERE mandate_id=$id AND kind <> $claim ORDER BY id DESC LIMIT 1",
-            ("$id", mandateId), ("$claim", MandateEventKind.Proposed));
+        using var c = db.Cmd($"SELECT kind FROM org_mandate_event WHERE mandate_id=$id AND kind NOT IN ({MandateEventKind.AnnotationSql}) ORDER BY id DESC LIMIT 1",
+            ("$id", mandateId));
         return c.ExecuteScalar() as string;
     });
 
@@ -1543,8 +1564,8 @@ public sealed partial class OrgStore
             m = r.Read() ? ReadMandate(r) : null;
         if (m is null) return MandateRefusal(mandateId, $"'{mandateId}' is no mandate, so no launch is admitted under it.");
 
-        using (var last = db.Cmd("SELECT kind FROM org_mandate_event WHERE mandate_id=$id AND kind <> $claim ORDER BY id DESC LIMIT 1",
-                   ("$id", m.Id), ("$claim", MandateEventKind.Proposed)))
+        using (var last = db.Cmd($"SELECT kind FROM org_mandate_event WHERE mandate_id=$id AND kind NOT IN ({MandateEventKind.AnnotationSql}) ORDER BY id DESC LIMIT 1",
+                   ("$id", m.Id)))
             switch (last.ExecuteScalar())
             {
                 case string status when MandateEventKind.Closes(status):

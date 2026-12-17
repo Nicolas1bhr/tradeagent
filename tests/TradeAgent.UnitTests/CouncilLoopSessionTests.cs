@@ -18,12 +18,12 @@ public partial class CouncilLoopTests
     const string SessionTeam = "team-5e551000";
 
     /// <summary>The chart: <see cref="TeamHead"/> heads <see cref="SessionTeam"/> under Research; <see cref="Executor"/> is its member.</summary>
-    static CouncilHost SessionChart(Database db, string root)
+    static CouncilHost SessionChart(Database db, string root, Func<DateTimeOffset>? clock = null)
     {
         Unit(db, SessionTeam, OrgIds.Research, null);
         Seat(db, TeamHead, SessionTeam, heads: true);
         Seat(db, Executor, SessionTeam);
-        return new CouncilHost(db, root, new Concurrency()).Add(TeamHead).Add(Executor);
+        return new CouncilHost(db, root, new Concurrency()) { Clock = clock ?? (() => DateTimeOffset.UtcNow) }.Add(TeamHead).Add(Executor);
     }
 
     /// <summary>A mandate <see cref="TeamHead"/> gives <see cref="Executor"/>: the issuer's words are the objective.</summary>

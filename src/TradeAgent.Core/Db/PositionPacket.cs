@@ -122,11 +122,15 @@ public sealed record PositionPacket(string Text, IReadOnlyList<PacketInput> Show
             var notes = head ? bound / 4 : bound / 2;
             var deliveries = head ? bound * 3 / 8 : 0;
             var rest = (bound - notes - deliveries) / 3;
+            // WHAT BECAME OF THE HOLDERS IT WAITS ON, said once (U-org-stalls): on that packet alone it takes its room from the deliveries', which come again.
+            var holders = head ? org.HolderNewsUnshown(position) : [];
+            if (holders.Count > 0) deliveries -= rest;
 
             Notes(b, say, org.LateralsUnshown(position), notes);
             if (head) Deliveries(b, say, org.DeliveriesToJudgeOf(position), deliveries);
             Resolutions(b, say, org.ResolutionsUnshown(position), rest);
             Due(b, say, org, org.ForecastsDue(position, now + ForecastHorizon), now + ForecastHorizon, rest);
+            Holders(b, say, holders, rest);
             Escalations(b, say, org.EscalationsOpen(position, received: false), org.EscalationsOpen(position, received: true), rest);
 
             // THE BOUND, CHECKED AS WELL AS BUILT (fix pass 1): each list keeps its share and the shares add up to no more than the
@@ -224,6 +228,35 @@ public sealed record PositionPacket(string Text, IReadOnlyList<PacketInput> Show
             var item = new StringBuilder();
             Line(item, $"  - `{f.Id}` on {on}: {f.Predicate} of `{Inline(f.Subject)}` is `{Inline(f.Target)}`, resolve by {When(f.ResolveBy)}.");
             s.Add(item, [.. inputs]);
+        }
+        s.Close();
+    }
+
+    /// <summary>
+    /// WHAT BECAME OF THE HOLDERS THIS DECIDER WAITS ON (<c>U-org-stalls</c>), each once: the lineage row of the packet that showed it keeps it out of the
+    /// next. Why is the host's own sentence, written for the owner, who is told it too and alone can act on most of them — quoted, as every
+    /// text this packet did not compose is.
+    /// </summary>
+    static void Holders(Writer w, Spelling say, IReadOnlyList<HolderNews> news, int share)
+    {
+        if (news.Count == 0) return;
+        var s = w.Section(share, "- Holders of mandates you decide that TradeAgent could not start, since your last packet — and those that run again:",
+            news.Count, "holder", "holders", say.DeliveriesListed, []);
+        var left = news.Count;
+        foreach (var n in news)
+        {
+            var whole = say.Whole(Ops.MandateShow, n.MandateId);
+            var shown = new PacketInput(PacketInputKind.MandateEvent, n.EventId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var among = left--;
+            if (n.Runs)
+            {
+                var item = new StringBuilder();
+                Line(item, $"  - `{n.Holder}`, on mandate `{n.MandateId}`: it ran again at {When(n.At)}, and its work goes on.");
+                s.Add(item, shown);
+                continue;
+            }
+            var it = $"  - `{n.Holder}`, on mandate `{n.MandateId}`: it cannot be started now ({When(n.At)}). Its work is kept and begins when it can; you are told when it runs";
+            s.AddClaim($"{it}. What TradeAgent told the owner:", n.Why, whole, null, $"{it}; {whole}.", shown, among);
         }
         s.Close();
     }

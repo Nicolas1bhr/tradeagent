@@ -71,7 +71,14 @@ public enum RefusalKind
 /// words are never settled by a refusal of either kind — they stay owed and show undelivered with <see cref="Words"/>. The
 /// activation gate's every refusal is one of these (<c>U-thinking-seats-a</c> adopts O3's type; there is no second one).
 /// </summary>
-public sealed record TurnRefusal(RefusalKind Kind, string Words);
+public sealed record TurnRefusal(RefusalKind Kind, string Words)
+{
+    /// <summary>
+    /// Whether it ends by itself with the turn it names (<c>U-org-stalls</c>): an unconfined turn open beside the position. Nobody is told of one — the next
+    /// look after that turn starts the position — where a refusal that stands is told to whoever waits on it.
+    /// </summary>
+    public bool Passing { get; init; }
+}
 
 /// <summary>
 /// WHAT THE ACTIVATION GATE READS ABOUT ONE POSITION AND ITS HOST at the instant it is asked, all of it the app's own answer: the
@@ -355,7 +362,7 @@ public static class PositionActivation
         if (facts.OpenUnconfined.Count > 0)
             return new(RefusalKind.HostOrLaunch,
                 $"{Who(id)} is not started while a turn outside a sealed workspace is open on this computer ({Titles(facts.OpenUnconfined)}): no "
-                + $"position other than {Directors} runs beside one. It is tried again when that turn has ended.");
+                + $"position other than {Directors} runs beside one. It is tried again when that turn has ended.") { Passing = true };
 
         return null;
     }

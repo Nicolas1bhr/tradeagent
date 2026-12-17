@@ -707,6 +707,16 @@ public interface IMissionHost
     void MandateLaunchRefused(string mandateId, IReadOnlyList<string> wakes, string why, DateTimeOffset now) { }
 
     /// <summary>
+    /// THE HOST CANNOT START <paramref name="role"/>, and the refusal stands — not a turn beside it that ends (<see cref="TurnRefusal.Passing"/>), and refused at two
+    /// looks in a row: whoever decides the mandates it owes work on is told once (<see cref="OrgStore.HolderHeld"/>; <c>U-org-stalls</c>). Called at every such
+    /// look; what was said is the store's to know. A default of nothing, for a host with no ledger.
+    /// </summary>
+    void PositionHeld(string role, string why, DateTimeOffset now) { }
+
+    /// <summary><paramref name="role"/> ran a turn to a clean end, so nothing holds it (<see cref="OrgStore.HolderRuns"/>). A default of nothing.</summary>
+    void PositionRan(string role, DateTimeOffset now) { }
+
+    /// <summary>
     /// ONE MANDATE AS ITS HOLDER'S LAUNCH SEES IT (<c>U-org-packets-a</c>; ORCHESTRATION § 2.6), read in one snapshot from the
     /// organisation's records and written nowhere: the row as issued and its events. The loop keys an executor's session by it —
     /// the mandate and its latest <c>retry</c> or <c>rejected</c> event — before anything of the turn is written. Null where this
@@ -3013,6 +3023,26 @@ public sealed class MissionLoop
     }
 
     /// <summary>
+    /// STEPS ASIDE A POSITION THE HOST CANNOT START, and — refused at a second look in a row, so a look that met a passing moment buys nobody a turn —
+    /// says so to whoever waits on it (<see cref="IMissionHost.PositionHeld"/>; <c>U-org-stalls</c>).
+    /// </summary>
+    TimeSpan HeldAside(string role, string why)
+    {
+        var wait = StepAside(role, why);
+        int times;
+        lock (_gate) times = _stoodAside.TryGetValue(role, out var aside) ? aside.Times : 0;
+        if (times > 1) Told(() => _host.PositionHeld(role, why, _now()));
+        return wait;
+    }
+
+    /// <summary>A record about a position, for whoever waits on it: one the host could not write is written at the next look, and never worth the loop.</summary>
+    static void Told(Action record)
+    {
+        try { record(); }
+        catch (Exception) { /* as above */ }
+    }
+
+    /// <summary>
     /// EVERY POSITION THAT IS DUE IS STANDING ASIDE, so nothing can be launched and nothing needs a look until the first of them may try again, the
     /// next wake of a position that is not aside, or a boundary's deadline (R28 W8). A due wake that cannot be served is no reason to sweep every
     /// five seconds.
@@ -3329,7 +3359,7 @@ public sealed class MissionLoop
         var conversation = _host.ConversationFor(role);
         // NOTHING TO RUN IT ON IS A REFUSED SEAT TOO (R28 W5): left due and picked again, it holds the lane for every position behind it.
         if (conversation is null)
-            return events is null ? _options.BusyRetry : StepAside(role, "no AI program is ready for this position.");
+            return events is null ? _options.BusyRetry : HeldAside(role, "no AI program is ready for this position.");
         lock (_gate) _conversations[role] = conversation;
 
         // The owner is mid-conversation on the Chat page. Their turn is the one in flight; the
@@ -3599,7 +3629,8 @@ public sealed class MissionLoop
 
             // REFUSED FOR ITS SEAT OR THIS HOST (U-turn-bounds, R28 W5): it steps aside under a backoff, keeping every wake, and the lane goes to whoever
             // else is due. Left to the look below it would be the oldest due again in five seconds, and with one lane no other position would ever turn.
-            if (admission.Kind == RefusalKind.HostOrLaunch && admission.Refusal is { Length: > 0 } seatRefused) return StepAside(role, seatRefused);
+            if (admission.Kind == RefusalKind.HostOrLaunch && admission.Refusal is { Length: > 0 } seatRefused)
+                return admission.Passing ? StepAside(role, seatRefused) : HeldAside(role, seatRefused);
 
             Changed?.Invoke();
             return CappedUntilMidnight(Spend(role)) ?? _options.BusyRetry;
@@ -3804,7 +3835,13 @@ public sealed class MissionLoop
             return StepAside(role, trouble, Backoff(errors));
 
         // AND SO DOES ANY OTHER FAILED TURN (U-turn-bounds-2): its backoff is this position's, kept by this position, and the lane goes to the next one due.
-        if (failed) return StepAside(role, ended?.GateRefused?.Refusal.Words ?? Labels.LastTurnDidNotFinish, Backoff(errors), quiet: true);
+        if (failed)
+        {
+            // REFUSED AT ITS LAST CHECK, BEFORE ANY WORK, IT NEVER STARTED (U-org-stalls): the same refusal as one at the look above, met later.
+            if (ended?.GateRefused is { BeforeAnyWork: true, Refusal.Passing: false } late && errors > 1) Told(() => _host.PositionHeld(role, late.Refusal.Words, _now()));
+            return StepAside(role, ended?.GateRefused?.Refusal.Words ?? Labels.LastTurnDidNotFinish, Backoff(errors), quiet: true);
+        }
+        if (!fencedTurn) Told(() => _host.PositionRan(role, _now()));
 
         return NextWait(events, attemptId, role, wake);
     }
@@ -4282,7 +4319,8 @@ public sealed class MissionLoop
         {
             // REFUSED FOR THIS HOST OR THIS LAUNCH, IT STEPS ASIDE (U-turn-bounds, R28 W5 and W8): the words are written once per backoff, not once per look.
             BlockOwnerWords(events, role, refusal.Words);
-            StepAside(role, refusal.Words);
+            if (refusal.Passing) StepAside(role, refusal.Words);
+            else HeldAside(role, refusal.Words);
         }
         return false;
     }
@@ -4307,6 +4345,8 @@ public sealed class MissionLoop
         var now = _now();
         try { events.SettleRefused(role, now, why); }
         catch (Exception) { /* the wakes stay due; the next pass settles them */ }
+        // NO LOOK AFTER THIS ONE ASKS FOR IT AGAIN: whoever waits on its work is told now (U-org-stalls).
+        Told(() => _host.PositionHeld(role, why, now));
         BlockOwnerWords(events, role, why);
     }
 
@@ -4842,6 +4882,9 @@ public sealed class MissionLoop
             ? $"new material arrived in `{AgentReach.InboxFrom(e.Role ?? CouncilRoles.Default)}`"
         : e.Kind == MissionEventKind.Ceiling && e.Payload == MissionEventStore.ChiefFloorWake
             ? "no work is moving in the organisation, and no one will tell you to begin: TradeAgent woke you at your level's floor"
+        // WHAT BECAME OF A HOLDER (U-org-stalls), not code's own escalation of its work: the packet below says which, and why.
+        : MissionEventIds.IsHolderHeld(e.Id) ? "TradeAgent cannot start the holder of a mandate you decide, and keeps its work for when it can"
+        : MissionEventIds.IsHolderRuns(e.Id) ? "the holder of a mandate you decide, which TradeAgent could not start, runs again"
         : e.Kind != PublicationKind.Note ? Reason(e.Kind, spell)
         : e.Id.StartsWith(PaperRunNote, StringComparison.Ordinal)
             ? "TradeAgent's forward-run note arrived in `in/`"
@@ -5399,6 +5442,7 @@ public sealed class MissionLoop
         // A LASTING BAR STANDS ASIDE like any refused seat (R28 W5, the pre-flight's proof): left due, the same position is the lane's oldest on every look and
         // one unrebuildable home holds every other position. The card keeps what it waits for; StepAside's sentence is about a seat.
         var wait = StepAside(role, bar.Why, Backoff(errors), quiet: true);
+        if (errors > 1) Told(() => _host.PositionHeld(role, bar.Why, _now()));
         lock (_gate) _refusedLast[role] = $"TradeAgent to be able to hold the AI's programs again ({bar.Why})";
         return wait;
     }

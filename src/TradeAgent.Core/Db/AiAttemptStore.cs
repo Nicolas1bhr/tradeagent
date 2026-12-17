@@ -348,6 +348,9 @@ public sealed record AiAdmission
     /// </summary>
     public RefusalKind? Kind { get; init; }
 
+    /// <summary><see cref="TurnRefusal.Passing"/> of the gate's refusal, carried as its kind is.</summary>
+    public bool Passing { get; init; }
+
     /// <summary>
     /// WHICH CEILING REFUSED IT: <see cref="Day"/> for the owner's whole-day limit, or the role id
     /// whose share ran out. The two have different repairs — the day's limit is raised on the Safety

@@ -298,6 +298,10 @@ public partial class CouncilLoopTests
             if (Floors is { } floors) new OrgStore(_db).Sweep(now, floors);
         }
 
+        /// <summary>A position this host cannot start, and one that ran: told to the deciders of its mandates, as the app's host tells them (<c>U-org-stalls</c>).</summary>
+        public void PositionHeld(string role, string why, DateTimeOffset now) => new OrgStore(_db).HolderHeld(role, why, now);
+        public void PositionRan(string role, DateTimeOffset now) => new OrgStore(_db).HolderRuns(role, now);
+
         /// <summary>The chief's backstop under <see cref="Floors"/>, as the app's host reads it; with none, the ceiling stands.</summary>
         public TimeSpan? ChiefFloor(string position, DateTimeOffset now, Func<string, bool> mayTurn) =>
             Floors is { } floors ? new OrgStore(_db).ChiefFloor(position, floors, now, mayTurn) : null;

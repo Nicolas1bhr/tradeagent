@@ -617,6 +617,39 @@ public class PuppetLivesTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
+    /// A HEAD IS TOLD BY THE APP ITSELF THAT ITS MEMBER CANNOT BE STARTED (<c>U-org-stalls</c> item 2), over the real host, loop, gate and packet: the member's
+    /// seat names a runtime this build does not know, so the host refuses each launch in words and keeps the mandate's wake; at the second look the
+    /// head is woken, once, and its own packet says which member, which mandate and the host's reason. When the member has run a turn (said here through
+    /// the host the loop speaks to: its next look is a minute of backoff away) the head is woken once more and told. No model.
+    /// <para>RED at base: "the head was told: not within 3 minutes" — the loop told the owner's card, and nobody in the organisation.</para>
+    /// </summary>
+    [Fact]
+    public async Task A_head_is_told_by_the_app_that_its_member_cannot_be_started_and_that_it_runs_again()
+    {
+        const string head = "pos-5ea7ed000001", member = "pos-5ea7ed000002", team = "team-5ea7ed00";
+        await using var life = await PuppetLife.Begin("held", seed: SeedTeam(team, head, member));
+        var db = life.Host.Db;
+        var org = new OrgStore(db);
+        db.Exec($"UPDATE org_position SET seat_runtime = 'a-runtime-nobody-has', seat_model = 'm', seat_allow_in = '1', seat_allow_out = '1' WHERE id = '{member}'");
+        life.Script(head, ["usage 10 0 5", "final Read it."], ["usage 10 0 5", "final Read it."]);
+        var m = org.Assign(new MandateIssue(head, null, member, MandateKind.Task, "find out whether the funding skew predicts the next hour",
+            null, MandateShape.Report, false, DateTimeOffset.UtcNow.AddDays(7), 5m, 2), DateTimeOffset.UtcNow);
+
+        await life.RunUntil(() => life.AttemptsOf(head).Count(a => a.State == AiAttemptState.ENDED) == 1, "the head was told");
+        var told = life.Prompt(head, 1)!;
+        Assert.Contains($"`{member}`, on mandate `{m.Id}`: it cannot be started now", told, StringComparison.Ordinal);
+        Assert.Contains("a-runtime-nobody-has", told, StringComparison.Ordinal);
+        Assert.Empty(life.AttemptsOf(member));
+        Assert.Equal(MandateEventKind.Issued, org.MandateStatus(m.Id));
+        Assert.Contains(life.Events(), e => e.Kind == MissionEventKind.Mandate && e.Role == member && !e.Consumed);
+
+        ((IMissionHost)new TradeAgent.App.AppHost.MissionHost(life.Host)).PositionRan(member, DateTimeOffset.UtcNow);
+        await life.RunUntil(() => life.AttemptsOf(head).Count(a => a.State == AiAttemptState.ENDED) == 2, "the head was told it runs again");
+        Assert.Contains($"`{member}`, on mandate `{m.Id}`: it ran again at", life.Prompt(head, 2)!, StringComparison.Ordinal);
+        Assert.Equal(2, life.Turns(head));
+    }
+
+    /// <summary>
     /// (g) A CANCEL MID-TURN ENDS THE HOLDER'S TURN AND ITS TREE, ON THE REAL KERNEL (<c>U-org-verbs-b</c>; ORCHESTRATION § 2.3): a
     /// member's puppet is mid-turn on mandate M and would never end on its own (<c>hang</c>); its head cancels M through the pipe; the
     /// fencing write signals the loop (the gateway's event, which the host composes — no pipe op), which ends the member's turn and

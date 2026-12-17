@@ -75,9 +75,9 @@ public sealed partial class OrgStore
         // THE MANDATE'S OWN TRANSITION: its latest event that is not a claim, when that closed it by its decider's act.
         if (mandate is not null)
         {
-            using var c = db.Cmd("""
-                SELECT kind, at, reason FROM org_mandate_event WHERE mandate_id=$m AND kind <> $claim ORDER BY id DESC LIMIT 1
-                """, ("$m", mandate), ("$claim", MandateEventKind.Proposed));
+            using var c = db.Cmd($"""
+                SELECT kind, at, reason FROM org_mandate_event WHERE mandate_id=$m AND kind NOT IN ({MandateEventKind.AnnotationSql}) ORDER BY id DESC LIMIT 1
+                """, ("$m", mandate));
             using var r = c.ExecuteReader();
             if (r.Read())
             {
@@ -112,8 +112,8 @@ public sealed partial class OrgStore
     /// </summary>
     public IReadOnlyList<FencedLaunch> FencedBy(string mandateId) => db.Read(_ =>
     {
-        using (var c = db.Cmd("SELECT kind FROM org_mandate_event WHERE mandate_id=$m AND kind <> $claim ORDER BY id DESC LIMIT 1",
-                   ("$m", mandateId), ("$claim", MandateEventKind.Proposed)))
+        using (var c = db.Cmd($"SELECT kind FROM org_mandate_event WHERE mandate_id=$m AND kind NOT IN ({MandateEventKind.AnnotationSql}) ORDER BY id DESC LIMIT 1",
+                   ("$m", mandateId)))
             if (c.ExecuteScalar() is not (MandateEventKind.Cancelled or MandateEventKind.Rescoped)) return (IReadOnlyList<FencedLaunch>)[];
 
         // THE LAUNCHES OPEN AT THE TRANSITION'S COMMIT, as its own write recorded them (RecordMandateFence).

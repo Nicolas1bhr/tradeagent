@@ -90,6 +90,7 @@ public sealed partial class OrgStore
             var wakes = new MissionEventStore(db);
             wakes.CloseMandateWakes(m.Id, now, MissionEventDisposition.Withdrawn, reason);
             wakes.CloseMandateWakes(m.Id, now, MissionEventDisposition.Withdrawn, reason, kind: MissionEventKind.Proposal);
+            HoldOver(m.Id, now, reason);
             cancelled.Add(m.Id);
         }
 

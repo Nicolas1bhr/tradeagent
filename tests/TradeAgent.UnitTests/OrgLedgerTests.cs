@@ -405,6 +405,10 @@ public class OrgLedgerTests
         // REVISITED, OUT LOUD, BY U-org-stalls: OpenMandatesHeld — a READ: the open mandates a position holds, by id, where OpenMandatesHeldBy
         // (U-kit-reach) counts them. An assignment's answer names them when nothing says which one it is part of. It writes nothing.
         mandate = [.. mandate, "OpenMandatesHeld"];
+        // AND, BY U-org-stalls: HolderHeld and HolderRuns write org_mandate_event (an annotation, never a status: the host could not start a mandate's
+        // holder, and it ran again) and the decider's wake; the app's loop alone calls them, through the host. HolderNewsUnshown is the packet's read of
+        // them. None writes the chart, and no op, door verb or argument reaches any.
+        mandate = [.. mandate, "HolderHeld", "HolderNewsUnshown", "HolderRuns"];
         // REVISITED, OUT LOUD, BY U-org-surface-a: five READS the organisation-first pages are built from (OrgStore.Surface.cs) — a position's
         // recorded seat assurance, every open mandate, every delivery waiting, the decisions since a time and the escalations addressed to the
         // owner. Each is one SELECT across the chart; none writes anything, and no op, verb or argument reaches them (the pages only read).

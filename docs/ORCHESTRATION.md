@@ -217,6 +217,9 @@ forecasts, kill rules, retry policy, status. A transition is an append-only even
   disposition and never retries; **a refusal about the host or the launch** — no proven cell on the host, the no-unconfined-neighbour rule, no
   launcher, a held order grant, an unwritable ledger — steps over and keeps every wake, under backoff. **The owner's words are never settled by
   a refusal of either kind:** they stay owed, and his surface shows them undelivered with the reason (the O3 survey, 2026-10-11).
+  **Whoever decides a mandate the refused position owes work on is told once, with the reason, and once when it has run again** (`U-org-stalls`): an event beside
+  the mandate, never a status, and one wake each — at the second look in a row for the host or the launch, at once for the position itself. A refusal
+  that ends with the turn it names, and one that is over before it is read, are told to nobody. No clock is added and nothing about the refusal changes.
 - **Priority:** ORGANISATION § 10's order, read from there and never restated; oldest due first within a class; ties by unit depth, then id. A
   housekeeping wake overdue by an hour ranks as research by its own age, so self-waking research cannot hold a head's ceiling back on one lane (`U-wake-fairness`).
 - **Waits are bounded and fair (`U-wake-fairness`).** One position's spent funding never sets the organisation's sleep: while only unaffordable positions are due, the loop

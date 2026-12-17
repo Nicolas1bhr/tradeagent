@@ -590,6 +590,21 @@ public static class MissionEventIds
     /// <summary>An escalation's wake to the decider, keyed by the mandate event that raised it.</summary>
     public static string Escalation(string mandateId, long eventId) => $"{MissionEventKind.Escalation}:{mandateId}:{eventId}";
 
+    /// <summary>
+    /// THE TWO WAKES OF A HOLDER THE HOST COULD NOT START (<c>U-org-stalls</c>), each keyed by the mandate event that recorded it and raised once: to the
+    /// decider, that it cannot be started, and that it ran again. An <see cref="MissionEventKind.Escalation"/> like any other the app raises on a mandate,
+    /// its id saying which, so the line it is read by says what it is.
+    /// </summary>
+    public static string HolderHeld(string mandateId, long eventId) => Escalation(mandateId, eventId) + HeldMark;
+
+    /// <inheritdoc cref="HolderHeld"/>
+    public static string HolderRuns(string mandateId, long eventId) => Escalation(mandateId, eventId) + RunsMark;
+
+    public static bool IsHolderHeld(string id) => id.Contains(HeldMark, StringComparison.Ordinal);
+    public static bool IsHolderRuns(string id) => id.Contains(RunsMark, StringComparison.Ordinal);
+
+    const string HeldMark = ":holder-held", RunsMark = ":holder-runs";
+
     /// <summary>A holder's proposal's ONE wake to its decider, keyed by the <c>proposed</c> event that raised it (<c>U-org-verbs-a</c>).</summary>
     public static string Proposal(string mandateId, long eventId) =>
         $"{MissionEventKind.Proposal}:{mandateId}:{eventId.ToString(CultureInfo.InvariantCulture)}";

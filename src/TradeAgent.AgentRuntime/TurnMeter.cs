@@ -1005,7 +1005,7 @@ public sealed class TurnMeter
 
         // NOR ON A SEAT WEAKER THAN ITS CAPABILITIES NEED (U-thinking-seats-a; ORCHESTRATION § 2.3), with the seat just verified:
         // the activation gate, fail closed, refused the same way — no row, no reservation, no wake, its kind carried as data.
-        if (Gate(role, seat.SeatClass) is { } gate) return new AiAdmission { Refusal = gate.Words, Kind = gate.Kind };
+        if (Gate(role, seat.SeatClass) is { } gate) return new AiAdmission { Refusal = gate.Words, Kind = gate.Kind, Passing = gate.Passing };
 
         // THE RESERVATION, FOR THE CLASS THE VERIFIED SEAT BILLS (U-turn-reservation; R25 D13): a plan turn what its seat's measured turns
         // say it can plausibly cost, a key turn — and one nobody established the payer of — the whole turn bound. The same verdict's class

@@ -3464,6 +3464,18 @@ public sealed partial class AppHost : IAsyncDisposable
             if (host._db is { } db) new OrgStore(db).LaunchRefused(mandateId, wakes, why, now);
         }
 
+        /// <summary>A position this host cannot start: the deciders of the mandates it owes work on are told, once (<see cref="OrgStore.HolderHeld"/>).</summary>
+        public void PositionHeld(string role, string why, DateTimeOffset now)
+        {
+            if (host._db is { } db) new OrgStore(db).HolderHeld(role, why, now);
+        }
+
+        /// <summary>And that it runs again (<see cref="OrgStore.HolderRuns"/>).</summary>
+        public void PositionRan(string role, DateTimeOffset now)
+        {
+            if (host._db is { } db) new OrgStore(db).HolderRuns(role, now);
+        }
+
         /// <summary>
         /// ONE MANDATE AS ITS HOLDER'S LAUNCH SEES IT (<c>U-org-packets-a</c>): the row and its events, from <see cref="OrgStore"/>
         /// reads only, in one snapshot. It writes nothing and reaches no verb.
