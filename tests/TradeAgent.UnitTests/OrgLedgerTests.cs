@@ -510,6 +510,13 @@ public class OrgLedgerTests
         // REVISITED, OUT LOUD, BY U-kit-reach: IdleExecutors — the executors a head answers for that hold no open mandate (RoleObjectives v6) —
         // PositionsIn, org-show's `who`, and OpenMandatesHeldBy, the count both read. Reads of the chart and the mandate ledger, in the same file.
         mandate = [.. mandate, "IdleExecutors", "OpenMandatesHeldBy", "PositionsIn"];
+        // REVISITED, OUT LOUD, BY U-kit-reach: ActivateWaiting — the app's second question to the activation gate, about a hire it did not admit when
+        // the hire was written. It writes what Hire's own activation writes: one org_position's status, dormant to active, and one `activated` org_event
+        // decided by the head that hired it, with the same two wakes, in one write — and only where the gate, asked through the same one method
+        // `org-hire` asks (TradingGateway.SelfActivationRefusal), now answers yes. WaitingHires is its read. Called by the app's once-a-tick sweep alone
+        // (TradingGateway.ActivateWaitingHires); no op, door verb or trade verb reaches either, which the scan below holds, and nothing the owner's
+        // veto left dormant is ever listed (OrgAutonomyTests). OrgStore.WaitingHires.cs joins the writers of org_position below.
+        mandate = [.. mandate, "ActivateWaiting", "WaitingHires"];
         Assert.Equal(
             // ActivePositionsBeyondLegacy: the activation gate's one read (U-thinking-seats-a) — a read, not a writer.
             [.. new[] { "ActivePositionsBeyondLegacy", "Ancestors", "FundingChain", "FundingLine", "IsAppPrincipal", "Position", "Positions", "Roster", "Standing", "Subtree", "Unfundable", "UnitOf", "Units" }
@@ -524,9 +531,19 @@ public class OrgLedgerTests
             RegexOptions.IgnoreCase);
         Assert.Equal(
             ["src/TradeAgent.Core/Db/Database.cs", "src/TradeAgent.Core/Db/OrgStore.Chief.cs", "src/TradeAgent.Core/Db/OrgStore.Restructure.cs", "src/TradeAgent.Core/Db/OrgStore.Seats.cs",
-             "src/TradeAgent.Core/Db/OrgStore.Tilt.cs", "src/TradeAgent.Core/Db/OrgStore.Verbs.cs"],
+             "src/TradeAgent.Core/Db/OrgStore.Tilt.cs", "src/TradeAgent.Core/Db/OrgStore.Verbs.cs", "src/TradeAgent.Core/Db/OrgStore.WaitingHires.cs"],
             Directory.GetFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
                 .Where(f => writes.IsMatch(File.ReadAllText(f)))
+                .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal).ToArray());
+
+        // THE SECOND QUESTION IS THE APP'S ALONE (U-kit-reach): asked by the host's sweep, answered in the gateway, written by the store — and named in no
+        // file that serves a pipe op, a door verb or a trade verb.
+        Assert.Equal(
+            ["src/TradeAgent.App/AppHost.cs", "src/TradeAgent.Core/Db/OrgStore.Verbs.cs", "src/TradeAgent.Core/Db/OrgStore.WaitingHires.cs",
+             "src/TradeAgent.Core/Db/PositionActivation.cs", "src/TradeAgent.Gateway/TradingGateway.Hires.cs"],
+            Directory.GetFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+                .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\b(ActivateWaiting|ActivateWaitingHires|WaitingHires)\b"))
                 .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
                 .Order(StringComparer.Ordinal).ToArray());
     }

@@ -1075,7 +1075,9 @@ organisation's bounds — among them, no more than two units chartered, closed o
 and never a seventh division — or it is refused in words and nothing is written. A position it hires
 activates itself only where TradeAgent admits it: once TradeAgent has proven the AI's sealed workspace
 on this computer, and with room for one of its turns inside the budgets in force. Otherwise it stays
-dormant and waits under **Positions waiting to be activated** on the **For you** page. A unit chartered
+dormant and waits under **Positions waiting to be activated** on the **For you** page. TradeAgent asks
+the same question again as it goes, and the position starts by itself once the answer is yes; you can
+activate it there before that, or veto the hire. A unit chartered
 or closed, or a position hired or retired, by the organisation can be vetoed under **Changes to the
 chart you can veto** on that page, for as long as the chart still lets it be undone; a veto puts the
 chart back. The chief places no order: only the Operations

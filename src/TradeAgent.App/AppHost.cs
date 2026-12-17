@@ -3427,6 +3427,9 @@ public sealed partial class AppHost : IAsyncDisposable
             if (unjudged.Length > 0 && unjudged != _unjudgedReviews)
                 host.Gateway?.Log.Activity($"Reviews not judged: {unjudged}", "warn");
             _unjudgedReviews = unjudged;
+            // AND THE HIRES THE GATE DID NOT ADMIT WHEN THEY WERE WRITTEN (U-kit-reach), asked again: a day with room, a proof recorded since. Last,
+            // so a hire that could not be read never holds back a deadline, a proposal's expiry or a review.
+            host.Gateway?.ActivateWaitingHires(now);
         }
 
         string _unjudgedReviews = "";

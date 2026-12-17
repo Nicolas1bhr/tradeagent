@@ -251,7 +251,8 @@ public sealed class SeatRegister
 /// behaviour on unconfined seats. <c>org-hire</c> (<c>U-org-verbs-c</c>) writes a position DORMANT; since <c>U-org-autonomy</c> (R25 D3)
 /// the hire ACTIVATES ITSELF in the same write when it lands on a broker or cell seat and THIS gate would admit it as active
 /// (<see cref="SelfActivation"/>) — the proven cell, the seat's assurance, the unconfined-seat ceiling and no unconfined neighbour —
-/// and the host's meter shows one turn of it fits its envelopes and the day-total; otherwise it stays dormant, as before.</para>
+/// and the host's meter shows one turn of it fits its envelopes and the day-total; otherwise it stays dormant and the app's sweep asks this
+/// gate again on each pass (<see cref="OrgStore.WaitingHires"/>; <c>U-kit-reach</c>).</para>
 /// </summary>
 public static class PositionActivation
 {

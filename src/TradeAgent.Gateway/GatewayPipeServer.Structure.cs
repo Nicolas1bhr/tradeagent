@@ -70,7 +70,7 @@ public sealed partial class GatewayPipeServer
         var caller = OrgVerbCaller(ctx, Capability.DecisionVerbs);
         var hired = Gateway.Org.Hire(new HireRequest(caller, ctx.AttemptId, Require(req, "unit"), NamedFlag(req, "head", whenAbsent: false),
             Require(req, "rationale"), TextList(req, "options"), OrgRefs(req), ForecastClaims(req, "forecasts")), DateTimeOffset.UtcNow,
-            id => SelfActivationRefusal(id, caller, ctx.AttemptId), RewakeFloors.Of(Gateway.Policy));
+            id => Gateway.SelfActivationRefusal(id, caller, ctx.AttemptId), RewakeFloors.Of(Gateway.Policy));
         var active = hired.Dormant is null;
         return new
         {
@@ -84,7 +84,8 @@ public sealed partial class GatewayPipeServer
                        ? "Hired and ACTIVE: the activation gate admits it on its seat and one turn of it fits its unit's envelope and the "
                          + "day-total, so it activated itself in the same write. TradeAgent wakes it now, and wakes you once about it, no "
                          + "sooner than the security board's floor between your wakes. "
-                       : "Hired DORMANT: it runs nothing until it is activated — 'dormant_because' says why it did not activate itself. ")
+                       : "Hired DORMANT: it runs nothing until it is activated — 'dormant_because' says why it did not activate itself now. "
+                         + "TradeAgent puts the same question again as it goes, and activates it and wakes you both once the answer is yes. ")
                    + "The position's id and home are TradeAgent's. The hire is your 'hire' decision, the rationale your own ledger entry, "
                    + "marked claim; the owner can veto it, which ends it."
         };
@@ -221,34 +222,6 @@ public sealed partial class GatewayPipeServer
     }
 
     /// <summary>
-    /// WHY A HIRE MAY NOT ACTIVATE ITSELF NOW, or null where it may (<c>U-org-autonomy</c> item 2; R25 D3): the activation gate over the
-    /// host's facts for it (<see cref="PositionActivation.SelfActivation"/> — a broker or cell seat, the proven cell, the seat's assurance,
-    /// the unconfined seats), then one turn of its seat (<see cref="TradingGateway.AiReservation"/>) against its funding chain today — its
-    /// unit's envelopes up to the plan's day-total (<see cref="NoRoomFor"/>). A host that reads none of it keeps the hire dormant.
-    /// <para><b>AN ACTIVATION WAKES TWO, SO IT IS PRICED AT TWO TURNS</b> (<c>U-org-cards-3</c> item 2; R29 F-A1): the hire's and its
-    /// <paramref name="hirer"/>'s — one more turn of the hirer's own recorded launch <paramref name="hirerLaunch"/> — summed on every unit the
-    /// two funding chains share, so a day with room for one turn no longer commits two.</para>
-    /// </summary>
-    string? SelfActivationRefusal(string position, string hirer, string? hirerLaunch)
-    {
-        SeatFacts? facts;
-        try { facts = Gateway.SeatFactsOf?.Invoke(position); }
-        catch (Exception) { facts = null; }
-        if (PositionActivation.SelfActivation(position, facts) is { } gate) return gate;
-        decimal? turn;
-        try { turn = Gateway.AiReservation?.Invoke(position); }
-        catch (Exception) { turn = null; }
-        // NONE, OR NOTHING (Codex review): a seat that runs a model always reserves something, and the host reads an unpriced seat as zero —
-        // either is a turn nobody can show fits, so the hire stays dormant.
-        if (turn is not { } reserves || reserves <= 0m)
-            return $"TradeAgent could not price one turn of {position}'s seat, so it does not activate a seat nobody can show fits its day.";
-        if ((hirerLaunch is { } launch ? Gateway.Attempt(launch) : null) is not { ReservedCost: > 0m } hiring)
-            return $"TradeAgent could not price the turn the activation wakes {hirer} for, so it does not commit two turns nobody can show fit the day.";
-        return NoRoomFor([(position, reserves), (hirer, hiring.ReservedCost)],
-            $"the two turns this activation wakes ({position}'s and {hirer}'s)");
-    }
-
-    /// <summary>
     /// A POSITION ASKS FOR ITS NEXT WAKE (<see cref="OrgStore.RequestWake"/>; <c>U-org-autonomy</c> item 1, R25 D5): one <c>self</c> wake,
     /// bounded by the security board's policy IN FORCE — the floor and the ceiling of the caller's level, read from
     /// <see cref="TradingGateway.Policy"/> at this call, never a constant — one pending at a time, and refused when one more turn of
@@ -292,47 +265,9 @@ public sealed partial class GatewayPipeServer
     {
         if ((attemptId is { } id ? Gateway.Attempt(id) : null) is not { } attempt)
             return $"'{attemptId}' is no launch the ledger recorded, so there is no seat to price one more turn of.";
-        return NoRoomFor(caller, attempt.ReservedCost, "your seat") is { } why
+        return Gateway.NoRoomFor(caller, attempt.ReservedCost, "your seat") is { } why
             ? why + " Your ceiling, or work addressed to you, wakes you."
             : null;
-    }
-
-    /// <summary>
-    /// WHY ONE TURN RESERVING <paramref name="reserves"/> DOES NOT FIT <paramref name="position"/>'S FUNDING CHAIN TODAY, or null where it fits:
-    /// every unit the host's meter reads for it (<see cref="TradingGateway.AiEnvelopes"/>, nearest first, ending at the root — the plan's
-    /// day-total), today's spend, reservations and unmeasured charge plus that turn, against its envelope. No reading is a reason.
-    /// </summary>
-    string? NoRoomFor(string position, decimal reserves, string seat) => NoRoomFor([(position, reserves)], $"one turn of {seat}");
-
-    /// <summary>
-    /// THE SAME QUESTION FOR SEVERAL TURNS AT ONCE: each position's funding chain read as above, and on every unit (and ceiling) the
-    /// chains share the turns that reach it summed — <paramref name="what"/> names them in the words.
-    /// </summary>
-    string? NoRoomFor(IReadOnlyList<(string Position, decimal Reserves)> turns, string what)
-    {
-        var reach = new Dictionary<(string Unit, string Ceiling), (UnitDay Day, decimal Reserves)>();
-        foreach (var (position, reserves) in turns)
-        {
-            IReadOnlyList<UnitDay>? days;
-            try { days = Gateway.AiEnvelopes?.Invoke(position); }
-            catch (Exception) { days = null; }
-            if (days is null || days.Count == 0)
-                return $"TradeAgent could not read the AI envelope of {position}'s unit today, so it does not commit a turn nobody can show fits.";
-            foreach (var d in days)
-                reach[(d.UnitId, d.Ceiling)] = reach.TryGetValue((d.UnitId, d.Ceiling), out var seen)
-                    ? (seen.Day, seen.Reserves + reserves)
-                    : (d, reserves);
-        }
-        foreach (var (d, reserves) in reach.Values)
-        {
-            if (d.Envelope is not { } envelope) continue;
-            var committed = d.Spent + d.Reserved + d.UnmeasuredCharge;
-            if (committed + reserves > envelope)
-                return $"{OrgEnvelopes.NameOf(d.UnitId)} has {committed.ToString(CultureInfo.InvariantCulture)} of its "
-                       + $"{envelope.ToString(CultureInfo.InvariantCulture)} ({d.Ceiling}) committed today, and {what} "
-                       + $"{(turns.Count == 1 ? "reserves" : "reserve")} {reserves.ToString(CultureInfo.InvariantCulture)}.";
-        }
-        return null;
     }
 
     /// <summary>

@@ -330,8 +330,8 @@ public sealed partial class OrgStore
     /// host's answer for the new position, asked inside this write once it is on the chart — null where it may run (its seat a broker or
     /// cell seat the activation gate admits, one turn of it inside its envelopes and the day-total), else why not. Where it may, the same
     /// write turns it active with one <c>activated</c> event decided by the hiring head and wakes it and its hirer once each
-    /// (<see cref="MissionEventKind.Activated"/>); where it may not — or the answer throws, or none is asked — it stays DORMANT as before and
-    /// <see cref="Hired.Dormant"/> says why. Never the chief: a hire is never the root's head. The owner's veto of the hire still ends it.</para>
+    /// (<see cref="MissionEventKind.Activated"/>); where it may not — or the answer throws, or none is asked — it stays DORMANT,
+    /// <see cref="Hired.Dormant"/> says why, and the app's sweep asks again (<see cref="ActivateWaiting"/>). Never the chief: a hire is never the root's head. The owner's veto of the hire still ends it.</para>
     /// </summary>
     /// <exception cref="TradeAgentException">Refused; nothing was written.</exception>
     public Hired Hire(HireRequest r, DateTimeOffset now, Func<string, string?>? activation = null, RewakeFloors? floors = null) => db.Write(_ =>

@@ -245,6 +245,104 @@ public partial class OrgAutonomyTests
         Assert.Equal(4, ActivatedWakes(db).Count);
     }
 
+    /// <summary>
+    /// (2e) A REFUSAL THAT PASSES IS NOT FOR EVER (<c>U-kit-reach</c>): a hire the day had no room for, and one made before this host had recorded a
+    /// proven cell, stand dormant; the app's sweep puts the same question again — to the same gate, at the same price — and where the answer is now
+    /// yes the hire is activated by the decision its head made, and both are woken as at a hire, once. While the answer is still no, nothing is written.
+    ///
+    /// <para>RED at base: nothing asked again — no verb activates a position, so a unit stood headed by a seat that never turns, and its executor never
+    /// ran, until the owner pressed. Mutant watched red: the second question skips the price (the first case then activates on a full day).</para>
+    /// </summary>
+    [Fact]
+    public async Task A_hire_the_gate_did_not_admit_is_asked_again_and_activates_once_the_reason_has_passed()
+    {
+        var (gw, db, server) = await Pipe();
+        await using var _gw = gw;
+        using var _db = db;
+        await using var _server = server;
+        var org = new OrgStore(db);
+        async Task<string> Dormant(string unit, string because)
+        {
+            var hired = await server.CallAsync(HireFrame(SubUnit(db, unit), head: false), Head, Launch(db, Head));
+            Assert.True(hired.Ok, hired.Error?.Message);
+            Assert.Contains(because, Body(hired).GetProperty("dormant_because").GetString(), StringComparison.Ordinal);
+            return Body(hired).GetProperty("position").GetString()!;
+        }
+
+        Host(gw, db, _ => SeatClasses.Cell);
+        gw.AiEnvelopes = Metered(db, spent: 9.95m);
+        var full = await Dormant("team-a7a7c0f1", "committed today");
+        Assert.Empty(gw.ActivateWaitingHires(DateTimeOffset.UtcNow));           // the day is still full
+        Assert.Equal((OrgPositionStatus.Dormant, 0L), (org.Position(full)!.Status, Activations(db, full)));
+        Assert.Empty(ActivatedWakes(db));
+
+        gw.AiEnvelopes = Metered(db);                                           // a new day
+        Assert.Equal([full], gw.ActivateWaitingHires(DateTimeOffset.UtcNow));
+        Assert.Equal((OrgPositionStatus.Active, 1L), (org.Position(full)!.Status, Activations(db, full)));
+        Assert.Equal(new[] { Head, full }.Order(StringComparer.Ordinal), ActivatedWakes(db).Select(w => w.Role!).Order(StringComparer.Ordinal));
+        Assert.Equal(Head, db.Read(_ =>
+        {
+            using var c = db.Cmd("SELECT decider FROM org_event WHERE kind = $k AND position_id = $p", ("$k", OrgEventKind.Activated), ("$p", full));
+            return (string)c.ExecuteScalar()!;
+        }));
+        Assert.Empty(gw.ActivateWaitingHires(DateTimeOffset.UtcNow));           // asked and answered: nothing waits, nobody is woken twice
+        Assert.Equal(2, ActivatedWakes(db).Count);
+
+        Host(gw, db, _ => SeatClasses.Cell, provenCell: false);
+        var unproven = await Dormant("team-a7a7c0f2", "no proven sealed workspace");
+        Assert.Empty(gw.ActivateWaitingHires(DateTimeOffset.UtcNow));
+        Host(gw, db, _ => SeatClasses.Cell);
+        Assert.Equal([unproven], gw.ActivateWaitingHires(DateTimeOffset.UtcNow));
+    }
+
+    /// <summary>
+    /// (2f) ONLY THE HIRE ITS HEAD DECIDED, AND ONLY AS IT STANDS (<c>U-kit-reach</c>): what the owner's veto restored stays dormant, as he left it; so does
+    /// a hire whose head no longer heads the unit's parent or is no longer active, and one whose unit is closed or not active; and a position nobody
+    /// hired by the verb. None of these was ever the gate's to admit later.
+    /// </summary>
+    [Fact]
+    public async Task What_the_owner_left_dormant_or_the_chart_has_moved_on_from_is_never_activated_by_the_sweep()
+    {
+        var (gw, db, server) = await Pipe();
+        await using var _gw = gw;
+        using var _db = db;
+        await using var _server = server;
+        var org = new OrgStore(db);
+        string Hired(string unit)
+        {
+            Host(gw, db, _ => SeatClasses.Cell, provenCell: false);
+            var hired = server.CallAsync(HireFrame(SubUnit(db, unit), head: false), Head, Launch(db, Head)).GetAwaiter().GetResult();
+            Assert.True(hired.Ok, hired.Error?.Message);
+            return Body(hired).GetProperty("position").GetString()!;
+        }
+        void Quiet(string why) { Host(gw, db, _ => SeatClasses.Cell); Assert.True(gw.ActivateWaitingHires(DateTimeOffset.UtcNow).Count == 0, why); }
+        var forecasts = JsonSerializer.Serialize(new[]
+        {
+            new { predicate = ForecastVocabulary.UnitAdmissible, target = ForecastVocabulary.Admitted, by = DateTimeOffset.UtcNow.AddDays(45).ToString("O"), probability = 0.4m }
+        });
+
+        var retired = Hired("team-a7a7c0f3");
+        Assert.True((await server.CallAsync(Frame(Ops.OrgRetire, ("position", retired), ("rationale", "not needed"), ("forecasts", forecasts)), Head, Launch(db, Head))).Ok);
+        Quiet("a retired hire was activated");
+        org.Veto(org.Vetoable().Rows.Single(v => v.PositionId == retired && v.Kind == OrgEventKind.Retired).EventId, DateTimeOffset.UtcNow);
+        Assert.Equal(OrgPositionStatus.Dormant, org.Position(retired)!.Status);
+        Quiet("a position the owner's veto restored was activated");
+
+        var moved = Hired("team-a7a7c0f4");
+        Exec(db, "UPDATE org_unit SET head_position_id = $m WHERE id = $t", ("$m", Member), ("$t", Team));
+        Quiet("a hire whose head no longer heads the parent was activated");
+        Exec(db, "UPDATE org_unit SET head_position_id = $h WHERE id = $t", ("$h", Head), ("$t", Team));
+        Exec(db, "UPDATE org_unit SET status = 'dormant' WHERE id = 'team-a7a7c0f4'");
+        Quiet("a hire into a unit that is not active was activated");
+        Exec(db, "UPDATE org_unit SET status = 'closed' WHERE id = 'team-a7a7c0f4'");
+        Quiet("a hire into a closed unit was activated");
+
+        Seat(db, "pos-a7a7c0de00ff", Team, OrgPositionStatus.Dormant);
+        Quiet("a position nobody hired was activated");
+        Assert.Empty(ActivatedWakes(db));
+        Assert.Equal(OrgPositionStatus.Dormant, org.Position(moved)!.Status);
+    }
+
     static bool Absent(System.Text.Json.JsonElement e, string name) =>
         !e.TryGetProperty(name, out var v) || v.ValueKind == System.Text.Json.JsonValueKind.Null;
 }
