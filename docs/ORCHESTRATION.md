@@ -385,7 +385,9 @@ One authority implementation (Law 8): the organisation's verbs join the gateway'
 - A **delivery** goes to the mandate's issuer, chosen by the app, verbatim and by reference (about 20 lines by default — `CouncilRelay`'s caps,
   generalised).
 - A **lateral note** is app-relayed into the recipient's next packet, sender-stamped and logged; it wakes nobody and carries no authority.
-- An **escalation** goes up the chain (ORGANISATION § 4).
+- An **escalation** goes up the chain (ORGANISATION § 4). It is open, and in both heads' packets, until an act on the record ends it (`U-org-stalls`): the head it went to
+  answers it — a note to its sender, or a decision, that cites it; the one who raised it settles it by a decision that cites it, the one road where it reached the
+  owner; its mandate closes; or one of the two, or the unit it was raised from, ends. Never by time, and never by being read.
 - The **owner's words** go verbatim, stamped `owner`, to the chair until the chief exists, then to the chief or the liaison and any unit he names;
   undispositioned after two hours, or at once while the chief is held at a vendor limit, also to every division head — one record, deduplicated.
 - A **boundary** freezes, when it opens, its exact assessor ids, what each may see, its deadline, its default and its decision owner; sealed

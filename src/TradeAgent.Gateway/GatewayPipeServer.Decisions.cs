@@ -184,7 +184,7 @@ public sealed partial class GatewayPipeServer
         var all = Gateway.Org.EscalationsOf(position).ToList();
         var from = From(all.FindIndex(e => e.Id == req.Str("before")), req.Str("before"), "escalation");
         return Bounded(all.Skip(from), e => e.Id, e => EscalationShown(e, position), "escalations",
-            "Each reason is its sender's words; the sender, the recipient (null: the owner) and the heads passed over are TradeAgent's.");
+            "Each reason is its sender's words; the sender, the recipient (null: the owner), the heads passed over and what ended it (null: it is open) are TradeAgent's.");
     }
 
     static object EscalationShown(EscalationRow e, string caller) => new
@@ -198,7 +198,8 @@ public sealed partial class GatewayPipeServer
         mandate = e.MandateId,
         reason = e.Reason,
         passed_over = e.Skipped,
-        at = e.At
+        at = e.At,
+        ended = e.Ended
     };
 
     /// <summary>

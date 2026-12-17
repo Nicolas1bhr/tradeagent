@@ -176,7 +176,7 @@ public sealed partial class OrgStore
     /// </summary>
     public OrgList<EscalationRow> EscalationsToOwner() => db.Read(_ =>
     {
-        using var c = db.Cmd($"SELECT {EscalationCols} FROM org_escalation WHERE to_position IS NULL ORDER BY at DESC, rowid DESC");
+        using var c = db.Cmd($"{EscalationRead} WHERE x.to_position IS NULL ORDER BY x.at DESC, x.rowid DESC");
         using var r = c.ExecuteReader();
         var rows = new List<EscalationRow>();
         var refused = new List<string>();

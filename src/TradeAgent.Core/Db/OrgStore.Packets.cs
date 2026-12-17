@@ -179,20 +179,15 @@ public sealed partial class OrgStore
 
     /// <summary>
     /// THE OPEN ESCALATIONS <paramref name="position"/> RAISED — or, with <paramref name="received"/>, the ones addressed to it — newest
-    /// first, never another position's. Open: on no mandate, or on a mandate no closing event (accepted, cancelled, expired) has ended.
+    /// first, never another position's. Open until something on the record ends it (<see cref="EscalationEnded"/>).
     /// A row whose skipped heads cannot be read is refused by its id.
     /// </summary>
     public OrgList<EscalationRow> EscalationsOpen(string position, bool received) => db.Read(_ =>
     {
-        // EVERY CLOSING EVENT, from the one list (a re-scope closes too, U-org-verbs-a).
-        var closing = MandateEventKind.Closing.Select((_, i) => $"$c{i.ToString(CultureInfo.InvariantCulture)}").ToArray();
         using var c = db.Cmd($"""
-            SELECT {EscalationCols} FROM org_escalation x
-             WHERE {(received ? "x.to_position" : "x.sender")} = $p
-               AND (x.mandate_id IS NULL OR NOT EXISTS (SELECT 1 FROM org_mandate_event e
-                                                        WHERE e.mandate_id = x.mandate_id AND e.kind IN ({string.Join(",", closing)})))
+            {EscalationRead} WHERE {(received ? "x.to_position" : "x.sender")} = $p AND {EscalationEnded} IS NULL
              ORDER BY x.at DESC, x.rowid DESC
-            """, [("$p", (object?)position), .. closing.Select((n, i) => (n, (object?)MandateEventKind.Closing[i]))]);
+            """, ("$p", position));
         using var r = c.ExecuteReader();
         var rows = new List<EscalationRow>();
         var refused = new List<string>();

@@ -956,6 +956,95 @@ public partial class OrgDecisionTests
         Assert.All(Escalations(db), w => Assert.Equal(Chief, w.Role));
     }
 
+    /// <summary>
+    /// AN ESCALATION ON NO MANDATE ENDS, AND BY AN ACT ON THE RECORD (<c>U-org-stalls</c> item 3): by the note its recipient sends its sender citing it, by the
+    /// recipient's decision citing it, by its sender's own — the one road for an escalation that reached the owner — and when the unit it was raised
+    /// from is closed or one of the two has ended. Until then both heads' packets list it, and say how it ends; after, neither does, <c>escalation-list</c> says
+    /// what ended it, and the recipient's untaken wake is withdrawn. Nothing else ends one: not being read, not a note to somebody else, not a third position's
+    /// citation, not its id in the words of a note.
+    ///
+    /// <para>RED at base: neither packet said how one ends, and with that left out, "Sub-string found: - `esc-…`" — the one just answered was still listed. Mutants,
+    /// each watched red: one on no mandate never ends; anybody's citation ends it; a note to another position ends it; the sender's decision does not; an ended
+    /// recipient leaves it open; the wake left to a head for an escalation that is over.</para>
+    /// </summary>
+    [Fact]
+    public async Task An_escalation_on_no_mandate_is_open_until_an_act_on_the_record_ends_it()
+    {
+        var (gw, db, server) = await Pipe();
+        await using var _gw = gw;
+        using var _db = db;
+        await using var _server = server;
+        Launch(db, Chief);
+        async Task<string> Raised(string sender = Head)
+        {
+            Exec(db, "UPDATE mission_event SET consumed_at=$at, consumed_by='read' WHERE kind='escalation' AND consumed_at IS NULL", ("$at", Stamp));
+            var id = gw.Org.RaiseEscalation(sender, null, "the skew question needs a second venue's data", null, DateTimeOffset.UtcNow.AddDays(-Count(db, "org_escalation"))).Id;
+            Assert.Null(await EndedAs(sender, id));
+            return id;
+        }
+        async Task<string?> EndedAs(string reader, string id)
+        {
+            var listed = Body(await server.CallAsync(Frame(Ops.EscalationList), reader, Launch(db, reader))).GetProperty("escalations").EnumerateArray()
+                .Single(e => e.GetProperty("escalation").GetString() == id);
+            return listed.TryGetProperty("ended", out var by) ? by.GetString() : null;
+        }
+        string Packet(string reader) => PositionPacket.Compose(db, reader, DateTimeOffset.UtcNow, TradeAgent.AgentRuntime.Canon.CommandLineVerbs)?.Text ?? "";
+        async Task<string> Cited(string by, IpcRequest frame)
+        {
+            var reply = await server.CallAsync(frame, by, Launch(db, by));
+            Assert.True(reply.Ok, Json.Write(reply.Error));
+            return Json.Write(reply.Data);
+        }
+        static object Cites(string id) => new[] { new { kind = OrgRefKind.Escalation, id } };
+        async Task Over(string id, string how, bool untaken = true)
+        {
+            foreach (var reader in new[] { Head, Chief })
+            {
+                Assert.DoesNotContain($"- `{id}`", Packet(reader), StringComparison.Ordinal);
+                Assert.StartsWith(how, await EndedAs(reader, id), StringComparison.Ordinal);
+            }
+            if (untaken) Assert.Equal(MissionEventDisposition.Withdrawn, new MissionEventStore(db).Get(MissionEventIds.EscalationRaised(id))!.Disposition);
+        }
+
+        var open = await Raised();
+        Assert.Contains($"`{open}` to `{Chief}`", Packet(Head), StringComparison.Ordinal);
+        Assert.Contains("a decision of yours that cites one in its refs ends it", Packet(Head), StringComparison.Ordinal);
+        Assert.Contains("A note to its sender, or a decision of yours, that cites one in its refs answers it and ends it", Packet(Chief), StringComparison.Ordinal);
+        Assert.Contains($"`{open}` from `{Head}`", Packet(Chief), StringComparison.Ordinal);
+        await Cited(Outsider, RecordFrame(refs: Cites(open)));                    // a third position's citation
+        await Cited(Chief, NoteFrame(Member, "look at this one", Cites(open)));   // a note to somebody else
+        await Cited(Chief, NoteFrame(Head, $"about {{\"kind\":\"escalation\",\"id\":\"{open}\"}}: later"));
+        Assert.Contains($"- `{open}`", Packet(Chief), StringComparison.Ordinal);
+        Assert.Contains($"- `{open}`", Packet(Head), StringComparison.Ordinal);
+
+        await Cited(Chief, NoteFrame(Head, "the grant is yours from today", Cites(open)));
+        await Over(open, "answered by lat-");
+
+        var decided = await Raised();
+        await Cited(Chief, RecordFrame(refs: Cites(decided)));
+        await Over(decided, "answered by dec-");
+
+        var settled = await Raised();
+        await Cited(Head, RecordFrame(refs: Cites(settled)));
+        await Over(settled, "settled by its sender in dec-");
+
+        // ONE THAT REACHED THE OWNER: nobody in the organisation holds it, so the one who raised it ends it.
+        Launch(db, CouncilRoles.Research, SeatClasses.Cli);
+        var owners = await Raised(Outsider);
+        Assert.Null(gw.Org.Escalation(owners)!.Recipient);
+        Assert.Contains($"`{owners}` to the owner", Packet(Outsider), StringComparison.Ordinal);
+        await Cited(Outsider, RecordFrame(refs: Cites(owners)));
+        Assert.DoesNotContain(owners, Packet(Outsider), StringComparison.Ordinal);
+
+        var left = await Raised();
+        Exec(db, "UPDATE org_position SET status='ended' WHERE id=$p", ("$p", Chief));
+        Assert.DoesNotContain(left, Packet(Head), StringComparison.Ordinal);
+        Assert.Equal($"{Chief} has ended", await EndedAs(Head, left));
+        Exec(db, "UPDATE org_position SET status='active' WHERE id=$p", ("$p", Chief));
+        Exec(db, "UPDATE org_unit SET status='closed' WHERE id=$u", ("$u", Team));
+        Assert.Equal($"{Team} is closed", gw.Org.Escalation(left)!.Ended);
+    }
+
     // ---- item 6: lateral notes, and the guards over all eight ---------------------------------------------------------------
 
     static readonly string[] Eight =

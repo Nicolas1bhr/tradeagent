@@ -204,7 +204,14 @@ public sealed record ResolutionRow(string ForecastId, string Outcome, string Rec
 /// <summary>One <c>org_escalation</c> row. <see cref="Recipient"/> null is the owner: a record, with no wake.</summary>
 public sealed record EscalationRow(
     string Id, string Sender, string? Attempt, string UnitId, string? MandateId, string? Recipient, string Reason,
-    IReadOnlyList<string> Skipped, string? WakeId, DateTimeOffset At);
+    IReadOnlyList<string> Skipped, string? WakeId, DateTimeOffset At)
+{
+    /// <summary>
+    /// WHAT ENDED IT (<c>U-org-stalls</c>), read from the app's records each time and stored nowhere, or null while it is open: an answer of the head it went
+    /// to or a decision of the one who raised it, its mandate's closing, or that nobody is left to answer it.
+    /// </summary>
+    public string? Ended { get; init; }
+}
 
 /// <summary>One <c>org_lateral</c> row: the sender the app stamped, the recipient, the text and refs — claims, stored verbatim.</summary>
 public sealed record LateralRow(
@@ -342,6 +349,7 @@ public sealed partial class OrgStore
             ("$options", JsonSerializer.Serialize(options)), ("$choice", choice), ("$refs", JsonSerializer.Serialize(refs)),
             ("$entry", entry.Id), ("$at", Sql.T(now))))
             c.ExecuteNonQuery();
+        EscalationsAnswered(refs, row.Id, now);
         return row;
     }
 
@@ -569,6 +577,40 @@ public sealed partial class OrgStore
     const string EscalationCols = "id, sender, attempt_id, unit_id, mandate_id, to_position, reason, skipped, wake_id, at";
 
     /// <summary>
+    /// WHAT ENDED AN ESCALATION, AS SQL over <c>org_escalation x</c>: its text, or NULL while it is open (<c>U-org-stalls</c> item 3). It ends as a delivery
+    /// and a proposal do, by an act on the record and never by time or by being read: <b>the head it went to answers it</b>, by a note to the one who
+    /// raised it or by a decision, or <b>the one who raised it settles it</b> by a decision of its own, each citing it in its refs; with its
+    /// mandate, where it names one; and where either of the two has ended or the unit it was raised from is closed, as a restructuring ends the mandates
+    /// inside what it ends. Refs are matched as the writer stores them — kind, then id, in JSON, so no text inside a claim can read as one.
+    /// </summary>
+    static readonly string EscalationEnded = $"""
+        COALESCE(
+          (SELECT 'answered by ' || l.id FROM org_lateral l WHERE l.sender = x.to_position AND l.to_position = x.sender AND {Cites("l")} ORDER BY l.rowid LIMIT 1),
+          (SELECT (CASE WHEN d.position = x.sender THEN 'settled by its sender in ' ELSE 'answered by ' END) || d.id FROM org_decision d
+            WHERE d.position IN (x.sender, x.to_position) AND {Cites("d")} ORDER BY d.rowid LIMIT 1),
+          (SELECT 'its mandate is ' || e.kind FROM org_mandate_event e
+            WHERE e.mandate_id = x.mandate_id AND e.kind IN ({string.Join(",", MandateEventKind.Closing.Select(k => $"'{k}'"))}) ORDER BY e.id LIMIT 1),
+          (SELECT p.id || ' has ended' FROM org_position p WHERE p.id IN (x.sender, x.to_position) AND p.status = '{OrgPositionStatus.Ended}' LIMIT 1),
+          (SELECT u.id || ' is closed' FROM org_unit u WHERE u.id = x.unit_id AND u.status = '{OrgUnitStatus.Closed}'))
+        """;
+
+    static string Cites(string row) => $$"""instr({{row}}.refs, '{"kind":"{{OrgRefKind.Escalation}}","id":"' || x.id || '"}') > 0""";
+
+    /// <summary>Every read of an escalation: its row and what ended it.</summary>
+    static readonly string EscalationRead = $"SELECT {EscalationCols}, {EscalationEnded} FROM org_escalation x";
+
+    /// <summary>
+    /// A DECISION OR A NOTE THAT ENDED AN ESCALATION WITHDRAWS ITS WAKE where the head it went to had not taken it: nobody is woken for what is over. Called only
+    /// inside the writer's own write, for the refs of the record it wrote.
+    /// </summary>
+    void EscalationsAnswered(IReadOnlyList<OrgRef> refs, string by, DateTimeOffset now)
+    {
+        foreach (var id in refs.Where(r => r.Kind == OrgRefKind.Escalation).Select(r => r.Id))
+            if (Escalation(id) is { Ended: not null })
+                new MissionEventStore(db).CloseMandateWakes(id, now, MissionEventDisposition.Withdrawn, $"the escalation is over: {by}", kind: MissionEventKind.Escalation);
+    }
+
+    /// <summary>
     /// A HEAD ESCALATES (ORGANISATION § 4; RULINGS Q6, Q7): the APP chooses the recipient, walking UP the chain from the unit the
     /// caller heads — past every VACANT head and every head whose RECORDED seat cannot carry the organisation's verbs (its latest
     /// launch's assurance below <c>CapabilityPolicy.Minimum(DecisionVerbs)</c> — by capability, never by naming the legacy pair, so
@@ -690,7 +732,7 @@ public sealed partial class OrgStore
     /// <summary>One escalation as recorded, or null.</summary>
     public EscalationRow? Escalation(string id) => db.Read(_ =>
     {
-        using var c = db.Cmd($"SELECT {EscalationCols} FROM org_escalation WHERE id=$id", ("$id", id));
+        using var c = db.Cmd($"{EscalationRead} WHERE x.id=$id", ("$id", id));
         using var r = c.ExecuteReader();
         return r.Read() ? ReadEscalation(r) : null;
     });
@@ -698,7 +740,7 @@ public sealed partial class OrgStore
     /// <summary>The escalations <paramref name="position"/> raised or received, newest first — never another position's.</summary>
     public IReadOnlyList<EscalationRow> EscalationsOf(string position) => db.Read(_ =>
     {
-        using var c = db.Cmd($"SELECT {EscalationCols} FROM org_escalation WHERE sender=$p OR to_position=$p ORDER BY at DESC, rowid DESC",
+        using var c = db.Cmd($"{EscalationRead} WHERE x.sender=$p OR x.to_position=$p ORDER BY x.at DESC, x.rowid DESC",
             ("$p", position));
         using var r = c.ExecuteReader();
         var rows = new List<EscalationRow>();
@@ -708,7 +750,7 @@ public sealed partial class OrgStore
 
     static EscalationRow ReadEscalation(Microsoft.Data.Sqlite.SqliteDataReader r) => new(
         r.GetString(0), r.GetString(1), Sql.S(r.GetValue(2)), r.GetString(3), Sql.S(r.GetValue(4)), Sql.S(r.GetValue(5)), r.GetString(6),
-        JsonSerializer.Deserialize<string[]>(r.GetString(7)) ?? [], Sql.S(r.GetValue(8)), Sql.Time(r.GetValue(9)));
+        JsonSerializer.Deserialize<string[]>(r.GetString(7)) ?? [], Sql.S(r.GetValue(8)), Sql.Time(r.GetValue(9))) { Ended = Sql.S(r.GetValue(10)) };
 
     // ---- lateral notes ------------------------------------------------------------------------------------------------
 
@@ -760,6 +802,7 @@ public sealed partial class OrgStore
                 ("$id", row.Id), ("$s", sender), ("$attempt", attempt), ("$to", to), ("$text", text),
                 ("$refs", JsonSerializer.Serialize(refs)), ("$at", Sql.T(now)));
             c.ExecuteNonQuery();
+            EscalationsAnswered(refs, row.Id, now);
             return row;
         });
 
