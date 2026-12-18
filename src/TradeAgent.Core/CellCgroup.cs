@@ -18,11 +18,11 @@ namespace TradeAgent.Core;
 /// is not a cell the session proof stays beside this one, ANDed, never replaced (RULING 1).</para>
 ///
 /// <para><b>Where it comes from.</b> <c>tradeagent.service</c> says <c>Delegate=yes</c> (one root-owned line, installed once):
-/// systemd then gives the service's cgroup to the service's own account. At start the app proves that
-/// (<see cref="ForThisProcess"/>), moves itself into <c>supervisor/</c> — a cgroup holding processes cannot hand controllers down —
-/// and enables <c>+pids +memory</c> below its root. The app never uses sudo. A root this build cannot prove is refused, never
-/// guessed: a cell is then refused naming <c>Delegate=yes</c>, and a launch that is not a cell keeps the session alone, saying so
-/// on its Mechanism line.</para>
+/// systemd then gives the service's cgroup to the service's own account. First thing in its <c>Main</c>, before its window's toolkit
+/// can start a process (<c>U-linux-cell-claim</c>), the app proves that (<see cref="ForThisProcess"/>), moves itself into
+/// <c>supervisor/</c> — a cgroup holding processes cannot hand controllers down — and enables <c>+pids +memory</c> below its root.
+/// The app never uses sudo. A root this build cannot prove is refused, never guessed: a cell is then refused naming
+/// <c>Delegate=yes</c>, and a launch that is not a cell keeps the session alone, saying so on its Mechanism line.</para>
 ///
 /// <para><b>The ceilings</b> are named constants, said on the Mechanism line (<see cref="Ceilings"/>). PER ATTEMPT: <see cref="PidsMax"/> tasks;
 /// <c>memory.max</c> half of this computer's memory or <see cref="MemoryCap"/>, the less; <c>memory.high</c> at four fifths of it, where the kernel
@@ -180,6 +180,12 @@ public sealed class AttemptCgroups
     /// writable <c>cgroup.procs</c> (what <c>Delegate=yes</c> gives a service with <c>User=</c>) and hold no process but this one;
     /// then this process moves into <c>supervisor/</c> and <c>+pids +memory</c> is written to the root's <c>subtree_control</c>.
     /// Every failure is an <see cref="Unavailable"/> naming the step.
+    ///
+    /// <para><b>Called before the process starts anything (<c>U-linux-cell-claim</c>):</b> the app calls it first thing in its <c>Main</c>,
+    /// before the window's toolkit comes up, because "no process but this one" can be true only then: the toolkit autolaunches a session
+    /// bus where the service has none, and a process started before the move is born in the root. After the move, whatever this
+    /// process starts is born in <c>supervisor/</c>. It runs before any window could show an error, so the one thing it reads outside the
+    /// cgroup filesystem, the home's disk, is a gap when the home cannot be made, never an exception (<see cref="Enable"/>).</para>
     /// </summary>
     public static AttemptCgroups ForThisProcess()
     {
@@ -539,7 +545,16 @@ public sealed class AttemptCgroups
             ioGap = $"the io controller is not delegated to {root} (offered: {string.Join(" ", offered)})";
             return null;
         }
-        if (BlockDevice.Of(Paths.Home, out var notOne) is not { } device)
+        // THE HOME, READ BEFORE THE START HAS MADE IT (U-linux-cell-claim): the claim runs first thing in Main, so a home that cannot be made
+        // fails here first. It is the start's to say in the window; here it is only why no write rate is bounded.
+        string home;
+        try { home = Paths.Home; }
+        catch (TypeInitializationException ex)
+        {
+            ioGap = $"the home could not be made ({ex.InnerException?.Message ?? ex.Message})";
+            return null;
+        }
+        if (BlockDevice.Of(home, out var notOne) is not { } device)
         {
             ioGap = notOne;
             return null;

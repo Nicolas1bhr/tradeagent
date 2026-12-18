@@ -1361,7 +1361,8 @@ public sealed partial class AppHost : IAsyncDisposable
             ToolDeployer.EnsureTradeCli();
 
             // THE ATTEMPTS' CGROUP ROOT, BEFORE ANY LAUNCH (U-cell-linux-b): on Linux under tradeagent.service's Delegate=yes the app
-            // moves itself into supervisor/ and enables +pids +memory below its root; then what a crash left — attempts whose
+            // moved itself into supervisor/ and enabled +pids +memory below its root first thing in Program.Main, before the toolkit
+            // could start a process of its own (U-linux-cell-claim); this reads what that found. Then what a crash left — attempts whose
             // processes nothing was left to end, cell policy files nothing was left to remove — is killed and removed. Without a
             // delegated root a cell is refused and other launches keep their session alone; said in the activity log below.
             var cgroups = AttemptCgroups.ForThisProcess();
