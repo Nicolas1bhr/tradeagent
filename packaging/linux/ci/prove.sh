@@ -76,6 +76,12 @@ first_start_done() { [ -f "$db" ] && [ "$(activity_count 'TradeAgent started')" 
 unit_cgroup() { echo "/sys/fs/cgroup$(systemctl show -p ControlGroup --value tradeagent.service)"; }
 main_in_supervisor() { [ "$(sed -n 's/^0:://p' "/proc/$(main_pid)/cgroup" 2> /dev/null)" = "$(systemctl show -p ControlGroup --value tradeagent.service)/supervisor" ]; }
 no_attempts() { [ -z "$(find "$(unit_cgroup)" -mindepth 1 -maxdepth 2 -type d -name 'attempt-*')" ]; }
+# What one cgroup lists itself, "pid name; " each (U-linux-cell-claim): the session bus the toolkit autolaunches is born beside the
+# app in supervisor/ when the app claimed its cgroup first, and in the unit's root, where no cell can start, when it did not.
+held_in() {
+    local p
+    while read -r p; do printf '%s %s; ' "$p" "$(cat "/proc/$p/comm" 2> /dev/null || echo gone)"; done < "$1/cgroup.procs"
+}
 
 assert_cgroup() {
     local when="$1" dir owner control
@@ -84,7 +90,7 @@ assert_cgroup() {
     owner="$(stat -c %U "$dir")"
     [ "$owner" = "$account" ] || fail "$when: the unit's cgroup $dir belongs to $owner, not $account: Delegate=yes did not take"
     wait_until 30 main_in_supervisor \
-        || fail "$when: the app's main process $(main_pid) is in $(sed -n 's/^0:://p' "/proc/$(main_pid)/cgroup" 2> /dev/null), not $dir/supervisor"
+        || fail "$when: the app's main process $(main_pid) is in $(sed -n 's/^0:://p' "/proc/$(main_pid)/cgroup" 2> /dev/null), not $dir/supervisor (the unit's root holds: $(held_in "$dir"))"
     control="$(cat "$dir/cgroup.subtree_control")"
     case " $control " in *" pids "*) ;; *) fail "$when: pids is not enabled below $dir (subtree_control: $control)" ;; esac
     case " $control " in *" memory "*) ;; *) fail "$when: memory is not enabled below $dir (subtree_control: $control)" ;; esac
@@ -105,7 +111,7 @@ assert_cgroup() {
         sum="$sum, memory.swap.max 0"
     else sum="$sum, no swap accounting (GAP)"; fi
     if [ -f "$parent/io.max" ] && [ -n "$(cat "$parent/io.max")" ]; then sum="$sum, io.max $(cat "$parent/io.max")"; else sum="$sum, no write rate (GAP: io $(case " $control " in *" io "*) echo enabled ;; *) echo 'not enabled' ;; esac))"; fi
-    pass "$when: the unit's cgroup $dir is $account's, the app's main process $(main_pid) is in supervisor/, subtree_control '$control', no attempt-* left; all attempts: $sum"
+    pass "$when: the unit's cgroup $dir is $account's, the app's main process $(main_pid) is in supervisor/ (which holds: $(held_in "$dir/supervisor")), subtree_control '$control', no attempt-* left; all attempts: $sum"
 }
 loopback_row_after() { [ "$(loopback_max_id)" -gt "$1" ]; }
 
