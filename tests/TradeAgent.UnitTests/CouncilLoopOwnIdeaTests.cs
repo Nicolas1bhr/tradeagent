@@ -26,7 +26,7 @@ public partial class CouncilLoopTests
     static List<MissionEvent> Ideas(CouncilHost host, string position) => [.. Ceilings(host, position).Where(e => e.Payload == MissionEventStore.OwnIdeaWake)];
 
     /// <summary>
-    /// (a) IT IS WOKEN FOR AN IDEA OF ITS OWN, EVERY FOUR HOURS AND NEVER MORE OFTEN, and told so: over 24 hours a puppet executor that does nothing turns six
+    /// (a) IT IS WOKEN FOR AN IDEA OF ITS OWN, EVERY FOUR HOURS AND NEVER MORE OFTEN, and told so: over a day a puppet executor that does nothing turns six
     /// times, each told nobody has asked anything of it and that testing one needs no approval. RED at base: 0 turns — "Expected: 6, Actual: 0".
     /// </summary>
     [Fact]
@@ -37,7 +37,8 @@ public partial class CouncilLoopTests
         using var _ = db;
         var loop = new MissionLoop(host, NoHeartbeat, now: () => now);
 
-        var turns = await Run(loop, host, hand, t => now = t, ChartDay, 24);
+        // AN HOUR PAST THE DAY: at the 24th the chief's and the head's daily wakes fall due with it, a tick takes two turns, and the tie goes by a minted id.
+        var turns = await Run(loop, host, hand, t => now = t, ChartDay, 25);
 
         Assert.Equal(6, turns.Count);
         Assert.Equal(ChartDay + IdeaEvery, turns[0]);
