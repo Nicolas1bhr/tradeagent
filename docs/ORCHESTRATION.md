@@ -101,7 +101,9 @@ OWNER (in-process) — mission · ceilings · authority · veto · the Org page 
   pinned seat version (a rung; no compatibility owed, `CLAUDE.md`). Status active, dormant or ended. An id that is not an
   active position is refused or quarantined with a reason, never folded into the chair.
 - **Seat** (a versioned record): runtime profile × model class × effort × playbook version × allowance × cell class. A changed field is a new version;
-  a seat moves only by an app rule or the owner (ORGANISATION § 8).
+  a standing seat moves only by an app rule or the owner (ORGANISATION § 8). **The models are the account's own list** (`U-model-roster`, 2026-12-23), read by the pinned
+  program, each held to its class's exact tools before it joins and before every launch; a head names the model of whom it hires, and a seat nobody chose for runs on
+  the vendor's first that its unit's day can carry four turns of.
 - **Occupant**: the model version actually in the seat, recorded per attempt as requested and effective model.
 - **Attempt** (`ai_attempt`): one billable launch, carrying position, mandate, seat version, runtime-profile hash, cell id, funding chain and — for
   helpers — its parent attempt. Every per-launch state in the meter, the grant register and the relay is keyed by the attempt, never by the role.
@@ -229,7 +231,9 @@ forecasts, kill rules, retry policy, status. A transition is an append-only even
   pressed wake stays served once. What a lost or failed turn took is told again once. The owner's retried words go to his recipient now: the active chief, never a sleeping chair.
 - **Objectives per position kind** (extending `RoleObjectives`): a wake is a divergence between the observed and the desired world. A head owns its
   deliveries to judge, escalations, mandates past their deadline, kill rules triggered and the owner's words addressed to it; an executor owns its
-  open mandate and its own requested wakes, never an app timer or heartbeat. A head also owns each unit directly under its own whose head is vacant, and each
+  open mandate, its own requested wakes and, **while it holds no mandate, an idea of its own** (`U-own-ideas`, objectives v7, 2026-12-23): one wake, four hours after
+  its last turn and never sooner, that any mandate withdraws. It replaces "never an app timer": in six and a half weeks on the owner's server the organisation took 129 turns
+  and ran 1 backtest, because the seats a clock woke had no shell and the seat with a shell waited to be authorised. Testing needs no mandate; the trial budgets and the unit's envelope are the permission. A head also owns each unit directly under its own whose head is vacant, and each
   active head under its own that holds no mandate from it (`U-head-staffs`, objectives v5, after the first 72-hour run's chief chartered and never hired),
   and each active executor it answers for that holds no open mandate from anyone (`U-kit-reach`, objectives v6): its own unit's, whoever hired them, and
   those of a unit under its own with no active head:

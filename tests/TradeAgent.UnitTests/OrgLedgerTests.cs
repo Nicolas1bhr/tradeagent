@@ -509,6 +509,11 @@ public class OrgLedgerTests
         // REVISITED, OUT LOUD, BY U-door-bounds: SlowCallsSince — the Work page's read of the last day's slow tool calls, the app's own measure
         // (ToolCallStore.SlowSince's one query). A read of tool_call, no org table; no op, door verb or trade verb reaches it.
         mandate = [.. mandate, "SlowCallsSince"];
+        // REVISITED, OUT LOUD, BY U-own-ideas: OwnIdeaEvery and WorksOnItsOwn — whether an executor holds no open mandate, and how often the loop then wakes it for an
+        // idea of its own. Reads (OrgStore.OwnIdeas.cs holds no INSERT, UPDATE or DELETE), called by the app's host and the objectives; no op reaches them.
+        // AND BY U-model-roster: org-hire may now name the model of the position it hires, among those the host offers (`runs_on`). The writer is Hire, already
+        // here, through OrgStore.Seats.cs's own WriteSeat; a standing position's seat still has no op, door verb or trade verb (SetSeat, ChooseSeatModel).
+        mandate = [.. mandate, "OwnIdeaEvery", "WorksOnItsOwn"];
         // REVISITED, OUT LOUD, BY U-head-staffs (D13-hire): UnstaffedUnder and UnmandatedUnder — a head's units under its own that stand empty, and
         // their active heads holding no mandate from it (RoleObjectives v5) — and Children, PositionsNotEnded and CollapseBy, org-show's `below`.
         // Reads of the chart and the mandate ledger (OrgStore.Staffing.cs holds no INSERT, UPDATE or DELETE); no op, door verb or trade verb

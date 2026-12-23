@@ -102,9 +102,15 @@ public sealed partial class AppHost
         if (!ModelRoster.Use(seat, roster)) return;
         Say($"The organisation's seats can run on the models your account offers now, the vendor's own first: {string.Join(", ", roster.Models.Select(m => m.Slug))}. "
             + "Each was checked for the tools it would be given.", "info");
-        foreach (var p in new OrgStore(_db!).Positions().Where(p => p.Status != OrgPositionStatus.Ended && p.SeatModel is { Length: > 0 } m && !roster.Holds(m)))
-            Gateway.Log.Activity($"{p.Id} was set to run on {p.SeatModel}, which your account does not offer now, so its next turn runs on TradeAgent's "
-                                 + "default for it. Choose another model for it on the Organisation page if you want one.", "warn");
+        // THE POSITIONS SEATED ON THIS RUNTIME WITH A MODEL OF THEIR OWN. One off the list runs on the default, said here. One ON it may have been refused in the
+        // first minute after a start, when only the shipped catalog stood: what stood it aside was about that catalog, so it looks again now.
+        foreach (var p in new OrgStore(_db!).Positions().Where(p => p.Status != OrgPositionStatus.Ended && p.SeatRuntime == manifest.Id && p.SeatModel is { Length: > 0 }))
+        {
+            if (!roster.Holds(p.SeatModel))
+                Gateway.Log.Activity($"{p.Id} was set to run on {p.SeatModel}, which your account does not offer now, so its next turn runs on TradeAgent's "
+                                     + "default for it. Choose another model for it on the Organisation page if you want one.", "warn");
+            Mission?.SeatChanged(p.Id);
+        }
         Mission?.Wake();
         Changed?.Invoke();
 
