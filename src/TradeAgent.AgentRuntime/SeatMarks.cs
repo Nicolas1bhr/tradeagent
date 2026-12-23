@@ -46,7 +46,7 @@ public static class SeatMarks
     /// </summary>
     public static readonly TimeSpan ProbeWindow = TimeSpan.FromMinutes(45);
 
-    sealed record Mark(SeatTrouble Trouble, string DisplayName, string? Model, string VendorSaid, DateTimeOffset Until, int Strikes, object? Prober, long Tick);
+    sealed record Mark(SeatTrouble Trouble, string DisplayName, string? Model, string VendorSaid, DateTimeOffset Until, int Strikes, object? Prober, long Tick, string WayOut);
 
     static readonly object Gate = new();
 
@@ -68,7 +68,7 @@ public static class SeatMarks
             Marks.TryGetValue(key, out var was);
             if (was is { Prober: null } && was.Until > now) return Words(was);
             var strikes = (was?.Strikes ?? 0) + 1;
-            var mark = new Mark(trouble, manifest.DisplayName, model, vendorSaid.Trim(), now + Hold(strikes), strikes, null, ++_ticks);
+            var mark = new Mark(trouble, manifest.DisplayName, model, vendorSaid.Trim(), now + Hold(strikes), strikes, null, ++_ticks, WayOut(manifest.Seat, model));
             Marks[key] = mark;
             return Words(mark);
         }
@@ -154,12 +154,31 @@ public static class SeatMarks
               "Nothing it was woken for was answered; it stays owed."
             : $"{mark.DisplayName} refused the model{(mark.Model is { Length: > 0 } refused ? $" {refused}" : "")} — it said \"{mark.VendorSaid}\" — so " +
               $"TradeAgent is not starting this AI seat for now: {when}. Nothing it was woken for was answered; it stays owed. " +
-              FallbackWords(mark.Model);
+              mark.WayOut;
     }
 
-    /// <summary>What the owner can do about a refused model. TradeAgent never moves a position to another model by itself (D17).</summary>
-    static string FallbackWords(string? model) =>
-        model == BrokerSeat.Fallback
+    /// <summary>
+    /// WHETHER THE VENDOR REFUSED <paramref name="model"/> and that still stands, on any profile of the runtime (<c>U-model-roster</c>): what the
+    /// app's own default passes over. It claims nothing, and a position's chosen model is never moved by it (D17).
+    /// </summary>
+    public static bool ModelRefused(string runtime, string model, DateTimeOffset? at = null)
+    {
+        var now = at ?? DateTimeOffset.UtcNow;
+        lock (Gate)
+            return Marks.Any(m => m.Key.Runtime == runtime && m.Key.Model == model && m.Value.Trouble == SeatTrouble.ModelRefused && m.Value.Until > now);
+    }
+
+    /// <summary>
+    /// What the owner can do about a refused model. TradeAgent never moves a position off a model that was chosen for it (D17); on the account's
+    /// own list the way out is any other model of it, and on the shipped catalog the fallback.
+    /// </summary>
+    static string WayOut(SeatPlan? seat, string? model) =>
+        ModelRoster.For(seat) is { } roster
+            ? roster.Models.Count(m => m.Slug != model) == 0
+                ? "Your account lists no other model."
+                : "A position whose model was chosen for it stays on it: to carry on sooner, choose another on the position's row — "
+                  + string.Join(", ", roster.Models.Where(m => m.Slug != model).Select(m => m.Slug)) + "."
+        : model == BrokerSeat.Fallback
             ? "No other model is offered: the fallback itself was refused."
             : "TradeAgent does not change a position's model by itself: to carry on sooner, press " +
               $"\"{TradeAgent.Core.Labels.SeatModelSwitch(BrokerSeat.ModelWords(BrokerSeat.Fallback))}\" on the position's row.";

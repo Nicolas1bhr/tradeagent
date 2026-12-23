@@ -91,6 +91,50 @@ public class ModelCatalogProbeTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// THE RULE THAT EDITS THE ACCOUNT'S LIST IS THE EDIT THE SHIPPED CATALOG WAS MADE BY (<c>U-model-roster</c>), on the real pinned codex: its own
+    /// <c>debug models --bundled</c> under a throwaway home, read by <see cref="ModelRoster.Read"/>, gives each shipped model's entry exactly as the shipped file
+    /// holds it; and every model of that list is then tried by the app's own reader — the two shipped ones must join, and what joins was offered exactly
+    /// each class's tools. Each model's answer is printed. No real model, no key, no account.
+    /// </summary>
+    [PinnedCodexFact]
+    public async Task The_rule_that_edits_the_list_reproduces_the_shipped_catalog_and_its_models_join()
+    {
+        var exe = CliCodeModeHostTests.PinnedCodex();
+        var codex = RuntimeCatalog.BuiltIn(HostPlatform.Current).First(m => m.Id == "codex");
+        var root = Path.Combine(TestEnv.Home, "roster-" + Guid.NewGuid().ToString("n")[..8]);
+        Directory.CreateDirectory(Path.Combine(root, "home"));
+        Directory.CreateDirectory(Path.Combine(root, "codex"));
+        codex.Seat!.Home = Path.Combine(root, "seat-home");
+
+        async Task<string> Bundled(RuntimeManifest _, string program, CancellationToken ct)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(program, ["debug", "models", "--bundled"])
+                { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root, StandardOutputEncoding = Encoding.UTF8 };
+            psi.Environment["CODEX_HOME"] = Path.Combine(root, "codex");
+            psi.Environment["HOME"] = Path.Combine(root, "home");
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            var text = await p.StandardOutput.ReadToEndAsync(ct);
+            await p.WaitForExitAsync(ct);
+            Assert.Equal(0, p.ExitCode);
+            return text;
+        }
+
+        var (edited, refusal) = ModelRoster.Read(Encoding.UTF8.GetBytes(await Bundled(codex, exe, default)), DateTimeOffset.UtcNow);
+        Assert.True(edited is not null, refusal);
+        static Dictionary<string, JsonNode> Entries(byte[] catalog) =>
+            JsonNode.Parse(catalog)!["models"]!.AsArray().ToDictionary(e => (string)e!["slug"]!, e => e!);
+        var ours = Entries(edited!.Catalog);
+        foreach (var (slug, shipped) in Entries(SeatProfile.ShippedCatalog(codex.Seat).Bytes!))
+            Assert.True(JsonNode.DeepEquals(shipped, ours[slug]), $"the rule edits {slug} otherwise than the shipped catalog's hand did");
+
+        var reading = await new ModelRosterReader(Bundled).ReadAsync(codex, exe, DateTimeOffset.UtcNow, null, default);
+        Assert.True(reading.Roster is not null, reading.Refusal);
+        output.WriteLine("joined :: " + string.Join(" ", reading.Roster!.Models.Select(m => m.Slug)));
+        foreach (var (model, why) in reading.LeftOut) output.WriteLine($"left out :: {model}: {why}");
+        Assert.All(BrokerSeat.Models, m => Assert.True(reading.Roster.Holds(m), $"{m} did not join: {reading.LeftOut.FirstOrDefault(l => l.Model == m).Why}"));
+    }
+
     /// <summary>The real dry run on a given catalog: what the admission's surface check would call.</summary>
     sealed class CatalogProbe(byte[] catalog) : ISurfaceProbe
     {

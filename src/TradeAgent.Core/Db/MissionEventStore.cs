@@ -146,7 +146,8 @@ public static class MissionEventKind
     /// ONE pending row per head after the legacy pair, due at its last woken turn plus its level's maximum interval
     /// (<c>docs/VISION.md</c> § 7.5) — a floor every turn resets, never a periodic tick. Raised by the loop's own schedule,
     /// never by an agent; a pending one is replaced, consumed by no launch and superseded, when a turn moves the floor
-    /// (<see cref="MissionEventStore.MoveCeiling"/>). Members, the staff and the legacy pair get none.
+    /// (<see cref="MissionEventStore.MoveCeiling"/>). The staff and the legacy pair get none, and a member one only while it holds no open mandate
+    /// (<see cref="MissionEventStore.OwnIdeaWake"/>, <c>U-own-ideas</c>).
     /// </summary>
     public const string Ceiling = "ceiling";
 
@@ -1208,6 +1209,18 @@ public sealed class MissionEventStore(Database db)
     /// is metered and is superseded as the ceiling it is. Written by the loop alone; it names why the wake came sooner, to the chief and the watch.
     /// </summary>
     public const string ChiefFloorWake = "chief-floor";
+
+    /// <summary>
+    /// THE PAYLOAD OF AN EXECUTOR'S OWN-IDEA WAKE (<c>U-own-ideas</c>; <see cref="OrgStore.OwnIdeaEvery"/>): the same one pending ceiling, so it ranks, is
+    /// metered and is superseded as one, and a mandate that arrives withdraws it. Written by the loop alone.
+    /// </summary>
+    public const string OwnIdeaWake = "own-idea";
+
+    /// <summary>
+    /// Whether <paramref name="e"/> is a wake the clock raised to say only that time has passed with nothing asked — the chief's backstop or an executor's
+    /// own idea. Such a wake says nothing that can be lost, so a turn that hung or was refused never gives it back: the next is due an interval after it.
+    /// </summary>
+    public static bool IsBackstop(MissionEvent e) => e.Kind == MissionEventKind.Ceiling && e.Payload is ChiefFloorWake or OwnIdeaWake;
 
     /// <summary>
     /// CLOSES <paramref name="position"/>'S PENDING CEILING, consumed by no launch and <see cref="MissionEventDisposition.Withdrawn"/>

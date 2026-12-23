@@ -81,7 +81,7 @@ public partial class CouncilLoopTests
         // THE HIRE WITH ITS HEAD FLAG CLOSES IT.
         org.Hire(new HireRequest(chief, "turn-hire", unit, true, "its first head", ["appoint"], [], [ChartForecast]), now);
         Assert.Empty(OfKind(db, chief, "unit-unstaffed"));
-        Assert.Equal(6, RoleObjectives.Version);
+        Assert.Equal(7, RoleObjectives.Version);
     }
 
     /// <summary>
@@ -256,7 +256,7 @@ public partial class CouncilLoopTests
         Assert.Contains("has no head until you appoint one: none of the 2 positions it holds is its head", Line(held), StringComparison.Ordinal);
         Assert.DoesNotContain("empty", Line(held), StringComparison.Ordinal);
         Assert.Contains($"an executor in the team `{held}` since", Line(hand), StringComparison.Ordinal);
-        Assert.Contains("holds no open mandate, so nothing is asked of it", Line(hand), StringComparison.Ordinal);
+        Assert.Contains("holds no open mandate: until it has one it works on ideas of its own", Line(hand), StringComparison.Ordinal);
 
         // EACH LINE NAMES ITS VERB AS THIS SEAT CALLS IT: its tool call where the reach carries the op, words where it does not.
         foreach (var (line, op, none) in new[]

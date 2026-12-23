@@ -82,11 +82,12 @@ public static class SeatProfile
         // THE PINNED MODEL'S CATALOG, WRITTEN BY THE APP BEFORE EVERY START (U-cell-model-catalog) exactly as the config is: the shipped
         // bytes, only when they hash to the pin. A missing or altered shipped file writes nothing here — the CLI class never reads the
         // catalog — and every verified seat refuses on it in words (VerifyAsync).
-        if (seat.CatalogPath is { } catalog && ShippedCatalog(seat).Bytes is { } shipped)
+        // OR THE ACCOUNT'S OWN LIST, ONCE READ AND CHECKED (U-model-roster): the bytes in force, whichever they are.
+        if (seat.CatalogPath is { } catalog && CatalogInForce(seat).Bytes is { } current)
         {
             RealFolder(root, Path.GetDirectoryName(catalog)!);
             NotALink(catalog);
-            if (!SameBytes(catalog, shipped)) OwnerOnlyFile.Write(catalog, shipped);
+            if (!SameBytes(catalog, current)) OwnerOnlyFile.Write(catalog, current);
         }
     }
 
@@ -708,7 +709,15 @@ public static class SeatProfile
     }
 
     /// <summary>
-    /// NULL WHEN <paramref name="seatClass"/> NAMES NO MODEL CATALOG, OR THE SEAT HOME'S IS THE SHIPPED ONE BYTE FOR BYTE — or the refusal
+    /// THE CATALOG IN FORCE for <paramref name="seat"/>'s home (<c>U-model-roster</c>): the account's own list as this process read, edited and
+    /// checked it (<see cref="ModelRoster"/>), or — while none has been read — the shipped one, held to its pin (<see cref="ShippedCatalog"/>).
+    /// Everything that writes, checks, dry-runs or fingerprints a seat's catalog reads this one answer.
+    /// </summary>
+    public static (byte[]? Bytes, string? Refusal) CatalogInForce(SeatPlan seat) =>
+        CatalogSourcePath(seat) is not null && ModelRoster.For(seat) is { } roster ? (roster.Catalog, null) : ShippedCatalog(seat);
+
+    /// <summary>
+    /// NULL WHEN <paramref name="seatClass"/> NAMES NO MODEL CATALOG, OR THE SEAT HOME'S IS THE ONE IN FORCE BYTE FOR BYTE — or the refusal
     /// in words: a class whose command names a catalog the plan has none for, a shipped file missing or off its pin, or a seat-home copy
     /// that is missing or differs, named by its path and both hashes.
     /// </summary>
@@ -718,7 +727,7 @@ public static class SeatProfile
         if (seat.CatalogPath is not { } path)
             return "TradeAgent will not start the AI: its command names a model catalog, and this build gives the seat none to write. " +
                    "This is TradeAgent's own fault, not the AI's; nothing was started.";
-        var (shipped, refusal) = ShippedCatalog(seat);
+        var (shipped, refusal) = CatalogInForce(seat);
         if (refusal is not null) return refusal;
         if (shipped is null)
             return "TradeAgent will not start the AI: its command names a model catalog, and this build ships none. Nothing was started.";
@@ -738,7 +747,7 @@ public static class SeatProfile
     /// <summary>The pin of the catalog <paramref name="seatClass"/>'s command names, lower-case; empty for a class that names none.</summary>
     public static string CatalogPin(SeatPlan seat, string seatClass) =>
         seat.ArgsFor(seatClass).Any(a => a.Contains(SeatPlan.CatalogSlot, StringComparison.Ordinal))
-            ? seat.ModelCatalogSha256.Trim().ToLowerInvariant() : "";
+            ? ModelRoster.For(seat)?.Sha256 ?? seat.ModelCatalogSha256.Trim().ToLowerInvariant() : "";
 
     // ---- verified at every launch ------------------------------------------------------------------
 
@@ -799,7 +808,7 @@ public static class SeatProfile
             // one, or a choice the catalog does not hold refuses; the position's choice among its entries — or the default — launches.
             if (BrokerSeat.ModelRefusal(seatClass, launch.Model, manifest) is { } notPinned)
                 return SeatVerdict.Refuse(ErrorCode.AI_SEAT_REFUSED, notPinned);
-            model = BrokerSeat.ModelOf(seatClass, launch.Model)!;
+            model = BrokerSeat.ModelOf(seatClass, launch.Model, seat)!;
             string[] named = [.. manifest.ModelArgs.Select(a => a.Replace("{model}", model, StringComparison.Ordinal))];
             if (!Carries(argv, named))
                 return SeatVerdict.Refuse(ErrorCode.AI_SEAT_REFUSED,
@@ -1063,7 +1072,7 @@ public static class SeatProfile
     /// The empty folder of the app's own state the CLI's reports run in (<c>state/seat-probe</c>): no position's home, nothing a cell
     /// writes, and nothing the app puts in it.
     /// </summary>
-    static string ProbeFolder() => Directory.CreateDirectory(Path.Combine(Paths.State, "seat-probe")).FullName;
+    internal static string ProbeFolder() => Directory.CreateDirectory(Path.Combine(Paths.State, "seat-probe")).FullName;
 
     /// <summary>
     /// The first of <paramref name="names"/> that is anything at all in the position's <paramref name="home"/> — a file, a folder, a link
@@ -1688,6 +1697,16 @@ public sealed class CliSeatProbe : ISeatProbe
             if (signedIn) billing = seat.BillingClassOf(said);
         }
         return new SeatReading(features, mcp, signedIn, billing);
+    }
+
+    /// <summary>
+    /// THE MODELS THE SEAT HOME'S SIGN-IN IS OFFERED, as the runtime's own list command prints them (<see cref="SeatPlan.ModelListArgs"/>;
+    /// <c>U-model-roster</c>): run under the seat home, in the app's own empty folder, as every other question to it is.
+    /// </summary>
+    public static Task<string> ListModelsAsync(RuntimeManifest manifest, string exe, CancellationToken ct)
+    {
+        var seat = manifest.Seat ?? throw new InvalidOperationException($"{manifest.DisplayName} has no seat profile");
+        return Read(manifest, exe, seat.ModelListArgs, SeatProfile.ProbeFolder(), SeatPlan.CliClass, ct);
     }
 
     static async Task<string> Read(RuntimeManifest manifest, string exe, string[] args, string cwd, string seatClass, CancellationToken ct)

@@ -1376,6 +1376,31 @@ public sealed class TurnMeter
     }
 
     /// <summary>
+    /// WHAT ONE TURN OF <paramref name="role"/> WOULD RESERVE ON <paramref name="spec"/> instead of on the seat it has (<c>U-model-roster</c>): the same
+    /// rule, asked before a default is picked, so the model picked is one admission will let through. Null where nobody can price it.
+    /// </summary>
+    public decimal? ReservationIf(string role, SeatSpec spec)
+    {
+        try { return ReservationOf(spec, ClassOf(role), Declared(role)).Price.Cost; }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>
+    /// THE SMALLEST WHOLE-DAY ENVELOPE OF <paramref name="role"/>'S FUNDING CHAIN, in every ceiling its seat is held to (<c>U-model-roster</c>): what
+    /// one of its days may spend at most, whatever has been spent of it. Null where none binds or the chain cannot be read.
+    /// </summary>
+    public decimal? SmallestEnvelopeOf(string role)
+    {
+        try
+        {
+            var cap = Cap();
+            var (money, plan) = FundingOf(role, cap, PlanCap(cap));
+            return BillingClasses.CeilingsOf(ClassOf(role)).SelectMany(c => c == BillingClasses.Plan ? plan : money).Min(u => u.Envelope);
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>
     /// THE TURN A PLAN RESERVATION STARTS FROM BEFORE ANY TURN OF ITS SEAT IS MEASURED, AND NEVER GOES BELOW (<c>U-turn-reservation</c>;
     /// R25 D13): 200,000 input and 4,000 output tokens — the first measured gpt-6-luna chief turn (133,513 in, 1,290 out; the fleet's
     /// <c>records/M-org1-luna-turn.md</c>) rounded up — priced like the bound, its input at the dearer of the plain and cache-write rates.

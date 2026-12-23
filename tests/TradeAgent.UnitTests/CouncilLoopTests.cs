@@ -306,6 +306,9 @@ public partial class CouncilLoopTests
         public TimeSpan? ChiefFloor(string position, DateTimeOffset now, Func<string, bool> mayTurn) =>
             Floors is { } floors ? new OrgStore(_db).ChiefFloor(position, floors, now, mayTurn) : null;
 
+        /// <summary>A free executor's own-idea clock under <see cref="Floors"/>, as the app's host reads it; with none, it has none (<c>U-own-ideas</c>).</summary>
+        public TimeSpan? OwnIdeaEvery(string position) => Floors is { } floors ? new OrgStore(_db).OwnIdeaEvery(position, floors) : null;
+
         /// <summary>A position's own wake file under <see cref="Floors"/>, as the app's host reads it; with none, the time asked.</summary>
         public DateTimeOffset? OwnWakeDue(string role, TimeSpan asked, DateTimeOffset now) =>
             Floors is { } floors ? new OrgStore(_db).OwnWakeDue(role, asked, floors, now) : now + asked;

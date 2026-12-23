@@ -68,10 +68,11 @@ public static class BrokerSeat
     public const int DoorTimeoutMargin = 25;
 
     /// <summary>
-    /// THE MODEL A BROKER OR CELL SEAT RUNS ON, WITH CLASSIC TOOLS (<c>U-cell-model-catalog</c>, option C of 2026-10-25): gpt-5.5 retired
+    /// THE MODEL A BROKER OR CELL SEAT RUNS ON UNTIL THE ACCOUNT'S OWN LIST HAS BEEN READ (<see cref="ModelRoster"/>), WITH CLASSIC TOOLS
+    /// (<c>U-cell-model-catalog</c>, option C of 2026-10-25): gpt-5.5 retired
     /// from Codex with ChatGPT sign-in on 2026-10-14 and every model on the owner's plan is <c>code_mode_only</c>, so the seat runs
     /// gpt-6-luna on the app's own catalog — the vendor's bundled entry without <c>tool_mode</c> (<see cref="SeatPlan.ModelCatalog"/>).
-    /// Offered exactly <see cref="Expected"/>'s set on the loopback mock; under the bundled metadata the same argv is offered code
+    /// Offered exactly <see cref="SurfaceOf"/>'s set on the loopback mock; under the bundled metadata the same argv is offered code
     /// mode's <c>exec</c> and refused.
     /// </summary>
     public const string Model = "gpt-6-luna";
@@ -84,18 +85,28 @@ public static class BrokerSeat
     public const string Fallback = "gpt-6.1-sol";
 
     /// <summary>
-    /// THE VERIFIED CATALOG, THE DEFAULT FIRST (<c>U-seat-models</c>): the models a broker or cell seat may run on — each one an entry of
-    /// the app's pinned catalog (<see cref="SeatPlan.ModelCatalog"/>) and each with this build's expected surface for both classes, so its
-    /// offered tools are held to a known set before every launch. A position's model is chosen among these and nothing else.
+    /// THE SHIPPED CATALOG, THE DEFAULT FIRST (<c>U-seat-models</c>): the models a broker or cell seat may run on UNTIL THE ACCOUNT'S OWN LIST HAS
+    /// BEEN READ (<see cref="ModelRoster"/>, <c>U-model-roster</c>) — each one an entry of the app's pinned catalog
+    /// (<see cref="SeatPlan.ModelCatalog"/>). What a seat may run on now is <see cref="Offered"/>'s answer, never this list's.
     /// </summary>
     public static readonly IReadOnlyList<string> Models = [Model, Fallback];
 
     /// <summary>
-    /// Whether <paramref name="model"/> is a model of the verified catalog (<see cref="Models"/>) with an expected surface for every
-    /// verified class — the only models a position's choice may name.
+    /// THE MODELS A VERIFIED SEAT OF <paramref name="seat"/>'S HOME MAY RUN ON NOW, the first the vendor's own first (<c>U-model-roster</c>): the
+    /// account's list as last read and checked, or <see cref="Models"/> while none has been. A position's model is one of these and nothing else.
     /// </summary>
-    public static bool IsCatalogModel(string? model) =>
-        model is { Length: > 0 } m && Models.Contains(m, StringComparer.Ordinal) && Expected.ContainsKey(m) && ExpectedInCell.ContainsKey(m);
+    public static IReadOnlyList<string> Offered(SeatPlan? seat) =>
+        ModelRoster.For(seat) is { } roster ? [.. roster.Models.Select(m => m.Slug)] : Models;
+
+    /// <summary>Whether <paramref name="model"/> is one a verified seat of <paramref name="seat"/>'s home may run on now (<see cref="Offered"/>).</summary>
+    public static bool IsOffered(string? model, SeatPlan? seat) =>
+        ModelRoster.For(seat) is { } roster ? roster.Holds(model) : IsCatalogModel(model);
+
+    /// <summary>
+    /// Whether <paramref name="model"/> is a model of the SHIPPED catalog (<see cref="Models"/>). Whether a seat may run on one now is
+    /// <see cref="IsOffered"/>'s answer.
+    /// </summary>
+    public static bool IsCatalogModel(string? model) => model is { Length: > 0 } m && Models.Contains(m, StringComparer.Ordinal);
 
     /// <summary>
     /// THE VENDOR FAMILY OF A BUILT-IN RUNTIME (<c>U-board-alive</c>, the review's P1): code, never <c>runtimes.json</c> — the family a board
@@ -108,23 +119,40 @@ public static class BrokerSeat
         _ => null
     };
 
-    /// <summary>The model <paramref name="seatClass"/> is pinned to by default, or null for a class that pins none.</summary>
+    /// <summary>The model <paramref name="seatClass"/> runs on in the shipped catalog where nothing else is known, or null for a class that names none.</summary>
     public static string? ModelOf(string seatClass) => IsVerified(seatClass) ? Model : null;
 
     /// <summary>
-    /// THE MODEL A <paramref name="seatClass"/> SEAT LAUNCHES ON, given its position's choice: the default where nothing is chosen, the
-    /// chosen model where it is one of the verified catalog's, and null — no model to launch — for a class that pins none or a choice the
-    /// catalog does not hold (<see cref="ModelRefusal"/> refuses that seat in words).
+    /// The model a <paramref name="seatClass"/> seat of <paramref name="seat"/>'s home runs on where its position chose none and nobody weighed its
+    /// budget: the vendor's own first on the account's list, or the shipped default while none has been read. Null for a class that names none.
+    /// The app weighs the budget (<c>AppHost.DefaultSeatModel</c>); this is what stands where it did not.
     /// </summary>
-    public static string? ModelOf(string seatClass, string? chosen) =>
+    public static string? DefaultOf(string seatClass, SeatPlan? seat) =>
+        !IsVerified(seatClass) ? null : ModelRoster.For(seat) is { } roster ? roster.Models[0].Slug : Model;
+
+    /// <summary>
+    /// THE MODEL A <paramref name="seatClass"/> SEAT LAUNCHES ON, given its position's choice: the default where nothing is chosen, the
+    /// chosen model where it is one <paramref name="seat"/>'s home is offered (<see cref="IsOffered"/>), and null — no model to launch — for a
+    /// class that names none or a choice it is not offered (<see cref="ModelRefusal"/> refuses that seat in words).
+    /// </summary>
+    public static string? ModelOf(string seatClass, string? chosen, SeatPlan? seat) =>
         !IsVerified(seatClass) ? null
-        : chosen is not { Length: > 0 } ? Model
-        : IsCatalogModel(chosen) ? chosen
+        : chosen is not { Length: > 0 } ? DefaultOf(seatClass, seat)
+        : IsOffered(chosen, seat) ? chosen
         : null;
 
-    /// <summary>A model as the owner's words name it among the catalog's: "(the default)", "(the fallback)", or bare.</summary>
+    /// <summary>
+    /// A model as the owner's words name it: bare on the account's own list, where the vendor's order says which comes first; on the shipped
+    /// catalog "(the default)" or "(the fallback)".
+    /// </summary>
+    public static string ModelWords(string model, SeatPlan? seat) => ModelRoster.For(seat) is null ? ModelWords(model) : model;
+
+    static readonly Lazy<SeatPlan?> ProductSeat = new(() => BuiltIn(BrokerDoor.CodexId)?.Seat);
+
+    /// <summary>The same for the product's own seat home, for a page that holds no seat profile.</summary>
     public static string ModelWords(string model) =>
-        model == Model ? $"{model} (the default)" : model == Fallback ? $"{model} (the fallback)" : model;
+        ModelRoster.For(ProductSeat.Value) is not null ? model
+        : model == Model ? $"{model} (the default)" : model == Fallback ? $"{model} (the fallback)" : model;
 
     /// <summary>
     /// THE CLASSES WHOSE SEAT IS VERIFIED BEFORE EVERY LAUNCH (<c>U-cell-linux-c</c> item 4): the broker and route (a)'s cell — a pinned
@@ -143,42 +171,27 @@ public static class BrokerSeat
          "tool_search", "view_image", "write_stdin"];
 
     /// <summary>
-    /// THE TOOLS EACH PINNED MODEL IS OFFERED UNDER THE BROKER CLASS, compiled: the app's door's tools are deferred behind
-    /// <c>tool_search</c>, and the rest are codex's own clock and MCP-resource tools, none of which reaches the computer. A set that
+    /// THE TOOLS A SEAT OF EACH VERIFIED CLASS IS OFFERED, compiled, BY THE CLASS AND NOT BY THE MODEL (<c>U-model-roster</c>): what is safe beside the
+    /// sign-in does not depend on which model asks. It used to be a table with a row per model name and the same set in every row. A set that
     /// differs refuses — a release, a key or a model that changed what is offered is a new set this build has not seen.
     ///
-    /// <para><b>Why each stays</b> (<c>U-broker-seat-fixes</c> item 2): <c>tool_search</c> is how the model reaches the door's tools at all
-    /// (they are deferred behind it); <c>clock.curr_time</c> reads the time, which a seat that paces its own wakes needs, and reaches nothing;
-    /// <c>list_mcp_resources</c>, <c>list_mcp_resource_templates</c> and <c>read_mcp_resource</c> are registered by codex whenever any tool
-    /// server is configured (vendor <c>core/src/tools/spec_plan.rs:1132-1145</c>) and read only from that server — the app's door, which
-    /// serves no resources. <b>Gone:</b> <c>request_user_input</c> and <c>request_user_input_async</c> — no user answers a confined seat's
-    /// exec turn; the class's deny set and the app's catalog switch them off, and a surface still offering one is refused here.</para>
+    /// <para><b>The broker's</b> (<c>U-broker-seat-fixes</c> item 2; <c>U-seat-models</c>, measured on codex-cli 0.160.1): <c>tool_search</c> is how the
+    /// model reaches the door's tools at all (they are deferred behind it); <c>clock.curr_time</c> reads the time, which a seat that paces its own
+    /// wakes needs, and reaches nothing; <c>list_mcp_resources</c>, <c>list_mcp_resource_templates</c> and <c>read_mcp_resource</c> are registered by
+    /// codex whenever any tool server is configured (vendor <c>core/src/tools/spec_plan.rs:1132-1145</c>) and read only from that server — the app's
+    /// door, which serves no resources. <b>Gone:</b> <c>request_user_input</c> and its async form — no user answers a confined seat's turn.</para>
+    ///
+    /// <para><b>Route (a)'s cell's</b> (<c>U-cell-linux-c</c> L2): the same, and the shell, patch and image tools, which run in the cell. Code mode's
+    /// <c>exec</c>, sub-agents and anything else would run in the harness beside the login and are refused before admission.</para>
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string[]> Expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
-    {
-        [Model] = BrokerSurface,
-        // THE FALLBACK'S, MEASURED (U-seat-models): gpt-6.1-sol on the app's catalog, codex-cli 0.160.1, the loopback mock and a throwaway
-        // home (ModelCatalogProbeTests) — the same set as gpt-6-luna's: the two entries differ in no field that decides a tool.
-        [Fallback] = BrokerSurface
-    };
-
+    public static string[]? SurfaceOf(string seatClass) =>
+        seatClass == SeatPlan.CellClass ? CellSurface : seatClass == SeatPlan.BrokerClass ? BrokerSurface : null;
 
     /// <summary>
-    /// ROUTE (a)'S CELL CLASS'S EXPECTED SURFACE (<c>U-cell-linux-c</c> L2), RUN on codex-cli 0.160.1 and the pinned model on the app's
-    /// catalog (classic tools: no <c>exec</c>; gpt-5.5 on 2026-10-22, gpt-6-luna under <c>U-cell-model-catalog</c>): the shell, patch and image tools — which run in the cell — and the door's. Code mode's
-    /// <c>exec</c>, sub-agents and anything else would run in the harness beside the login and are refused before admission.
+    /// The expected surface of <paramref name="seatClass"/> on <paramref name="model"/>, or null for a model a seat of <paramref name="seat"/>'s home
+    /// is not offered (<see cref="IsOffered"/>) — which refuses, as a model this build knows no surface for always did.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string[]> ExpectedInCell = new Dictionary<string, string[]>(StringComparer.Ordinal)
-    {
-        // NO QUESTION NOBODY ANSWERS (U-broker-seat-fixes item 2): request_user_input and its async form are off for the cell as for the broker.
-        [Model] = CellSurface,
-        [Fallback] = CellSurface
-    };
-
-
-    /// <summary>The expected surface of <paramref name="seatClass"/> on <paramref name="model"/>, or null for none this build knows.</summary>
-    public static string[]? ExpectedFor(string seatClass, string model) =>
-        (seatClass == SeatPlan.CellClass ? ExpectedInCell : Expected).TryGetValue(model, out var e) ? e : null;
+    public static string[]? ExpectedFor(string seatClass, string model, SeatPlan? seat = null) => IsOffered(model, seat) ? SurfaceOf(seatClass) : null;
 
     /// <summary>
     /// TOOLS NO BROKER SEAT IS EVER OFFERED, named in the refusal: what runs a command, writes a file, reads an image off the disk, starts
@@ -292,6 +305,8 @@ public static class BrokerSeat
         yield return ("tool-server allowlist", Seq(seat.ServersFor(seatClass)));
         yield return ("feature report command", Seq(seat.FeaturesArgs));
         yield return ("tool-server report command", Seq(seat.McpArgs));
+        // THE COMMAND WHOSE ANSWER BECOMES THE SEATS' MODEL CATALOG (U-model-roster).
+        yield return ("model list command", Seq(seat.ModelListArgs));
         yield return ("model flag", Seq(m.ModelArgs));
         yield return ("unattended flags", Seq(m.UnattendedArgs));
         yield return ("turn command", Seq(m.ExecArgs) + Seq(m.ResumeArgs));
@@ -339,10 +354,11 @@ public static class BrokerSeat
                    $"would run on whatever its account defaults to rather than {pin}. Nothing was started.";
         // THE CATALOG REFUSAL (U-seat-models): a choice outside the verified catalog never launches — whatever tools it would be offered,
         // this build has no entry pinning its metadata and no set to hold its surface to.
-        if (chosen is { Length: > 0 } other && !IsCatalogModel(other))
-            return $"TradeAgent will not start {manifest.DisplayName} as {Kind(seatClass)} on {other}: such a seat runs only on a model of " +
-                   $"this build's verified catalog — {string.Join(" or ", Models.Select(ModelWords))} — whose offered tools it checks before every " +
-                   $"start. Choose one of them for this position, or no model for {pin}, to continue. Nothing was started.";
+        if (chosen is { Length: > 0 } other && !IsOffered(other, manifest.Seat))
+            return $"TradeAgent will not start {manifest.DisplayName} as {Kind(seatClass)} on {other}: such a seat runs only on a model " +
+                   (ModelRoster.For(manifest.Seat) is null ? "of this build's verified catalog" : "your account offers now") +
+                   $" — {string.Join(" or ", Offered(manifest.Seat).Select(m => ModelWords(m, manifest.Seat)))} — whose offered tools it checks before every " +
+                   $"start. Choose one of them for this position, or no model for {DefaultOf(seatClass, manifest.Seat) ?? pin}, to continue. Nothing was started.";
         return null;
     }
 
@@ -389,14 +405,14 @@ public static class BrokerSeat
             }
             Surfaces[key] = offered;
         }
-        return (SurfaceRefusal(ask.Model, offered, ask.Manifest.DisplayName, ask.SeatClass), offered);
+        return (SurfaceRefusal(ask.Model, offered, ask.Manifest.DisplayName, ask.SeatClass, ExpectedFor(ask.SeatClass, ask.Model, ask.Manifest.Seat)), offered);
     }
 
     /// <summary>Forgets every captured surface: a test's way to make the next ask reach its probe.</summary>
     internal static void ForgetSurfaces() => Surfaces.Clear();
 
     /// <summary>
-    /// NULL WHEN <paramref name="offered"/> IS EXACTLY THE SET <see cref="Expected"/> HOLDS FOR <paramref name="model"/>, otherwise the
+    /// NULL WHEN <paramref name="offered"/> IS EXACTLY THE SET <see cref="SurfaceOf"/> HOLDS FOR ITS CLASS, otherwise the
     /// refusal in words: a host tool or <c>exec</c> named first, then what is offered beyond the set and what is missing from it.
     /// </summary>
     public static string? SurfaceRefusal(string model, IReadOnlyList<string> offered, string who) =>

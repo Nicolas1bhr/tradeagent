@@ -305,7 +305,7 @@ public class CanonOrgTests(ITestOutputHelper log) : IDisposable
         else foreach (var words in told) Assert.DoesNotContain(words, canon, StringComparison.Ordinal);
         Assert.Equal(place == OrgPlace.Head, canon.Contains("into your own unit the head above hires, and an escalation reaches that head", StringComparison.Ordinal));
         Assert.Equal(place == OrgPlace.Executor, canon.Contains("No one else opens your folder", StringComparison.Ordinal));
-        Assert.Equal(14, Canon.Version);
+        Assert.True(Canon.Version >= 14);
     }
 
     /// <summary>

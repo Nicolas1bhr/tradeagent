@@ -71,7 +71,7 @@ public sealed partial class GatewayPipeServer
         OnlyDeclared(req, StructureArgsWhy);
         var caller = OrgVerbCaller(ctx, Capability.DecisionVerbs);
         var hired = Gateway.Org.Hire(new HireRequest(caller, ctx.AttemptId, Require(req, "unit"), NamedFlag(req, "head", whenAbsent: false),
-            Require(req, "rationale"), TextList(req, "options"), OrgRefs(req), ForecastClaims(req, "forecasts")), DateTimeOffset.UtcNow,
+            Require(req, "rationale"), TextList(req, "options"), OrgRefs(req), ForecastClaims(req, "forecasts"), HireSeatOf(req)), DateTimeOffset.UtcNow,
             id => Gateway.SelfActivationRefusal(id, caller, ctx.AttemptId), RewakeFloors.Of(Gateway.Policy));
         var active = hired.Dormant is null;
         string? seat;
@@ -83,6 +83,7 @@ public sealed partial class GatewayPipeServer
             unit = hired.Position.UnitId,
             place = Gateway.Org.PositionsIn(hired.Position.UnitId).FirstOrDefault(p => p.Id == hired.Position.Id)?.Place,
             runs_code = seat is null ? (bool?)null : SeatClasses.RunsShell(seat),
+            model = hired.Position.SeatModel,
             status = hired.Position.Status,
             home = hired.Position.HomeDir,
             dormant_because = hired.Dormant,
@@ -96,6 +97,27 @@ public sealed partial class GatewayPipeServer
                    + "The position's id and home are TradeAgent's. The hire is your 'hire' decision, the rationale your own ledger entry, "
                    + "marked claim; the owner can veto it, which ends it."
         };
+    }
+
+    /// <summary>
+    /// THE MODEL A HEAD HIRES ON (<c>U-model-roster</c>), or null where it named none and TradeAgent's default stands: one of those the account offers
+    /// now, refused in words that list them otherwise. It widens nothing: the seat's class, tools and allowance are the app's, and each turn is
+    /// admitted against the unit's envelope at that model's price.
+    /// </summary>
+    HireSeat? HireSeatOf(IpcRequest req)
+    {
+        if (req.Str("runs_on") is not { Length: > 0 } model) return null;
+        SeatOffer? offer;
+        try { offer = Gateway.SeatOffer?.Invoke(); }
+        catch (Exception) { offer = null; }
+        if (offer is null || offer.Models.Count == 0)
+            throw new GatewayDeniedException(ErrorCode.INVALID_REQUEST,
+                "TradeAgent has no list of models to hire on now. Leave 'runs_on' out and it picks one for the seat. Nothing was written.");
+        if (offer.Models.All(m => m.Id != model))
+            throw new GatewayDeniedException(ErrorCode.INVALID_REQUEST,
+                $"'{model}' is not a model the seats are offered now: {string.Join(", ", offer.Models.Select(m => m.Id))}. Name one of them, or leave "
+                + "'runs_on' out and TradeAgent picks one for the seat. Nothing was written.");
+        return new HireSeat(offer.Runtime, model);
     }
 
     /// <summary>

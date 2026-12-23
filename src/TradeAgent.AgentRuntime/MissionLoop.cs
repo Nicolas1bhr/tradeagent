@@ -755,6 +755,12 @@ public interface IMissionHost
     TimeSpan? ChiefFloor(string position, DateTimeOffset now, Func<string, bool> mayTurn) => null;
 
     /// <summary>
+    /// HOW OFTEN AN EXECUTOR NOBODY HAS ASKED ANYTHING IS WOKEN TO TEST AN IDEA OF ITS OWN, or null where it is not (<c>U-own-ideas</c>;
+    /// <see cref="OrgStore.OwnIdeaEvery"/>). The default is a host with no chart: it is not. A seam that throws wakes it no sooner.
+    /// </summary>
+    TimeSpan? OwnIdeaEvery(string position) => null;
+
+    /// <summary>
     /// A SEAT OF THE SECURITY BOARD'S WHOLE PROMPT for the turn <paramref name="attemptId"/> answering <paramref name="wake"/>
     /// (<c>U-board-b2</c> item 4): composed by the app from the board's records alone, or null for a host that composes none — whose
     /// board seats then launch nothing.
@@ -1672,9 +1678,10 @@ public sealed record MissionSituation
             + (MissionLoop.Verb(spell, Ops.MandateAssign, $"{o.Entity} <goal> --kind K --due T --allocation A", $"trade mandate assign {o.Entity} <goal> --kind K --due T --allocation A") is { } assign
                 ? $" — `{assign}` gives it one" : " — no tool of this seat gives it one"),
         RoleObjectives.ExecutorUnmandated when o.Unit is { } u =>
-            $"`{o.Entity}`, an executor in the {u.Kind} `{u.Id}` since {Stamp(u.Since)}, holds no open mandate, so nothing is asked of it"
+            $"`{o.Entity}`, an executor in the {u.Kind} `{u.Id}` since {Stamp(u.Since)}, holds no open mandate: until it has one it works on ideas of its own"
             + (MissionLoop.Verb(spell, Ops.MandateAssign, $"{o.Entity} <goal> --kind K --due T --allocation A", $"trade mandate assign {o.Entity} <goal> --kind K --due T --allocation A") is { } ask
                 ? $" — `{ask}` asks something" : " — no tool of this seat asks anything of it"),
+        RoleObjectives.OwnIdea => "an idea of your own, tested: nobody has asked anything of you, and testing one needs no mandate and nobody's approval",
         RoleObjectives.OwnerAnswered => $"an answer to your owner's message `{o.Entity}`",
         RoleObjectives.RequestFinal => $"request `{o.Entity}` in a final state",
         RoleObjectives.PositionWatched => o.Entity == RoleObjectives.UnreadBook
@@ -3994,12 +4001,14 @@ public sealed class MissionLoop
                 if (RefusalOf(role) is { Kind: RefusalKind.Position }) continue;
 
                 // A POSITION AFTER THE LEGACY PAIR (U-org-wakes, RULING Q2): a HEAD gets its ceiling — one wake at its last
-                // turn plus its level's maximum interval — and nothing else from the clock; a member or the staff gets no
-                // clock wake at all, only its own requested wake and the work addressed to it — and a floor it was raised while
-                // it still headed a unit is withdrawn, recorded, before it can buy it a turn (fix pass 1).
+                // turn plus its level's maximum interval — and nothing else from the clock. AN EXECUTOR NOBODY HAS ASKED ANYTHING gets one
+                // wake for an idea of its own (U-own-ideas), and none while it holds a mandate; the staff gets no clock wake at all. A
+                // wake raised for a reason that has passed — it headed a unit, it was free — is withdrawn, recorded, before it can buy a
+                // turn (fix pass 1).
                 if (!position.IsLegacy)
                 {
                     if (position.Kind == OrgPositionKind.Head) Ceiling(events, position, now);
+                    else if (OwnIdeaEvery(position.Id) is { } every) OwnIdea(events, position, every, now);
                     else WithdrawCeiling(events, position, now);
                     continue;
                 }
@@ -4131,19 +4140,49 @@ public sealed class MissionLoop
         catch (Exception) { /* the floor stays where it was; every real event still wakes the head */ }
     }
 
+    /// <summary>The host's answer for <paramref name="position"/>, or null where it has none or throws: no sooner wake on a guess.</summary>
+    TimeSpan? OwnIdeaEvery(string position)
+    {
+        try { return _host.OwnIdeaEvery(position) is { } every && every > TimeSpan.Zero ? every : null; }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>
-    /// <paramref name="position"/> IS NO HEAD, SO IT HOLDS NO FLOOR (<c>U-org-wakes</c> fix pass 1, RULING Q2): a pending ceiling
-    /// raised while it headed a unit is closed without a turn, withdrawn with the reason. Read first, so a member with none costs
-    /// no write. Never throws: a ceiling that could not be withdrawn is tried again on the next pass.
+    /// <paramref name="executor"/>'S ONE OWN-IDEA WAKE (<c>U-own-ideas</c>): due <paramref name="every"/> after its last woken turn, whatever woke it, so
+    /// every turn moves it out and it is never a heartbeat; an executor that has never turned is counted from the first pass that sees it free, and that
+    /// wake is kept until a turn moves it or the interval in force would put it sooner. Never throws: a wake not raised is an executor that waits for
+    /// its next mandate, as it did before.
+    /// </summary>
+    void OwnIdea(MissionEventStore events, ChartPosition executor, TimeSpan every, DateTimeOffset now)
+    {
+        try
+        {
+            var pending = events.Pending(MissionEventKind.Ceiling, executor.Id);
+            var held = pending.Count == 1 && pending[0].Payload == MissionEventStore.OwnIdeaWake ? pending[0] : null;
+            if (_host.LastWokenAt(executor.Id) is { } turned)
+            {
+                if (held?.DueAt != turned + every) events.MoveCeiling(executor.Id, now, turned + every, MissionEventStore.OwnIdeaWake);
+            }
+            else if (held is null || held.DueAt > now + every)
+                events.MoveCeiling(executor.Id, now, now + every, MissionEventStore.OwnIdeaWake);
+        }
+        catch (Exception) { /* it stays where it was; a mandate still wakes the executor */ }
+    }
+
+    /// <summary>
+    /// <paramref name="position"/> IS NO HEAD AND HAS WORK, OR IS STAFF, SO IT HOLDS NO CLOCK WAKE (<c>U-org-wakes</c> fix pass 1, RULING Q2;
+    /// <c>U-own-ideas</c>): a pending one raised while it headed a unit or was free is closed without a turn, withdrawn with the reason. Read first, so
+    /// a member with none costs no write. Never throws: one that could not be withdrawn is tried again on the next pass.
     /// </summary>
     static void WithdrawCeiling(MissionEventStore events, ChartPosition position, DateTimeOffset now)
     {
         try
         {
             if (!events.HasUnconsumed(MissionEventKind.Ceiling, position.Id)) return;
-            events.WithdrawCeilings(position.Id, now,
-                $"{position.Id} no longer heads a unit, and a {position.Kind} is woken by no clock, so TradeAgent did not pay "
-                + "for the ceiling it was raised as a head");
+            events.WithdrawCeilings(position.Id, now, events.Pending(MissionEventKind.Ceiling, position.Id).All(MissionEventStore.IsBackstop)
+                ? $"{position.Id} has been given work, so TradeAgent did not pay for the turn it had for an idea of its own"
+                : $"{position.Id} no longer heads a unit, and a {position.Kind} is woken by no clock, so TradeAgent did not pay "
+                  + "for the ceiling it was raised as a head");
         }
         catch (Exception) { /* the ceiling stays this pass; the next pass tries again */ }
     }
@@ -4883,6 +4922,8 @@ public sealed class MissionLoop
         : e.Kind == MissionEventKind.Ceiling && e.Payload == MissionEventStore.ChiefFloorWake
             ? "no work is moving in the organisation, and no one will tell you to begin: TradeAgent woke you at your level's floor"
         // WHAT BECAME OF A HOLDER (U-org-stalls), not code's own escalation of its work: the packet below says which, and why.
+        : e.Kind == MissionEventKind.Ceiling && e.Payload == MissionEventStore.OwnIdeaWake
+            ? "nobody has asked anything of you, so this turn is for an idea of your own"
         : MissionEventIds.IsHolderHeld(e.Id) ? "TradeAgent cannot start the holder of a mandate you decide, and keeps its work for when it can"
         : MissionEventIds.IsHolderRuns(e.Id) ? "the holder of a mandate you decide, which TradeAgent could not start, runs again"
         : e.Kind != PublicationKind.Note ? Reason(e.Kind, spell)
@@ -5009,7 +5050,8 @@ public sealed class MissionLoop
                 var pressed = owed.Where(e => e.Kind == MissionEventKind.OwnerWake).ToList();
                 // NOR THE CHIEF'S BACKSTOP (R30 D21; the Codex review): it says nothing that can be lost, and given back it would keep its turn out of the
                 // last woken one, so a seat that hangs would retry on the failure backoff, past the floor. Kept consumed, the next is due a floor after this turn.
-                var floored = owed.Where(e => e.Kind == MissionEventKind.Ceiling && e.Payload == MissionEventStore.ChiefFloorWake).ToList();
+                // AND NOR AN EXECUTOR'S OWN-IDEA WAKE (U-own-ideas), for the same reason.
+                var floored = owed.Where(MissionEventStore.IsBackstop).ToList();
                 events.Release([.. owed.Except(pressed).Except(floored).Select(e => e.Id)], consumer);
                 foreach (var e in pressed)
                     events.Settle(e.Id, MissionEventDisposition.Failed,

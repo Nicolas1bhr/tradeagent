@@ -4,6 +4,12 @@ using TradeAgent.Core.Db;
 
 namespace TradeAgent.Gateway;
 
+/// <summary>One model on offer: its id and the vendor's own words about it, or null where it gave none.</summary>
+public sealed record OfferedModel(string Id, string? About);
+
+/// <summary>The runtime the organisation's seats start on and the models it is offered now, the vendor's own first (<see cref="TradingGateway.SeatOffer"/>).</summary>
+public sealed record SeatOffer(string Runtime, IReadOnlyList<OfferedModel> Models);
+
 /// <summary>
 /// WHETHER A HIRE MAY ACTIVATE ITSELF, ASKED IN ONE PLACE (<c>U-org-autonomy</c> item 2; R25 D3): by <c>org-hire</c> in the hire's own write, and —
 /// where that answer was no — again on every pass of the app's sweep (<see cref="ActivateWaitingHires"/>), so a refusal that has passed is not

@@ -167,7 +167,8 @@ public sealed partial class AppHost : IAsyncDisposable
     /// </summary>
     SeatSignIn WakesOnAClassChange(SeatSignIn signIn)
     {
-        signIn.ClassChanged += () => Mission?.Wake();
+        // AND ITS LIST OF MODELS IS NO LONGER THIS SIGN-IN'S (U-model-roster), before the loop looks again.
+        signIn.ClassChanged += () => { ForgetTheRoster(); Mission?.Wake(); };
         return signIn;
     }
 
@@ -832,17 +833,22 @@ public sealed partial class AppHost : IAsyncDisposable
         // turn will not run on, in whichever direction the two happen to differ.
         // A TEST HOST'S PUPPET RUNS NO MODEL (U-board-b2 item 7): it is never priced or recorded at a broker class's pin, a real model.
         SeatModelOn(TestHostPuppet(role) ? null : DeclaredSeatClass(role), chosen, RuntimeObjectFor(role)?.ModelFor(chosen)
-            ?? (runtime is { Length: > 0 } id ? RuntimeCatalog.Find(id)?.ModelFor(chosen) : null));
+            ?? (runtime is { Length: > 0 } id ? RuntimeCatalog.Find(id)?.ModelFor(chosen) : null),
+            // THE ACCOUNT'S OWN LIST, ONCE READ (U-model-roster): what a choice is held to, and where a seat nobody chose for gets its model.
+            ModelRoster.For(VerifiedSeat()) is { } roster ? roster.Holds : null, seatClass => DefaultSeatModel(role, seatClass, runtime));
 
     /// <summary>
-    /// THE RULE <see cref="ModelOn"/> APPLIES, given the declared seat class: a verified seat's model is its position's own choice, else the
-    /// verified catalog's default (U-thinking-seats-c; U-seat-models) — the choice kept as chosen, so the seat the meter admits, prices and
-    /// records names the model the session launches, and a choice outside the catalog reaches the session's check, which refuses it in words
-    /// before anything starts; any other seat, on the model its runtime resolved the choice to.
+    /// THE RULE <see cref="ModelOn"/> APPLIES, given the declared seat class: a verified seat's model is its position's own choice, else its
+    /// default (U-thinking-seats-c; U-seat-models; <see cref="DefaultSeatModel"/>) — so the seat the meter admits, prices and records names the
+    /// model the session launches. A choice the account's own list no longer holds (<paramref name="offered"/>, U-model-roster) is a model nobody
+    /// serves: the default stands in, and the activity log says so (<see cref="Adopt"/>). While no list has been read the choice is kept as chosen, and one
+    /// outside the shipped catalog reaches the session's check, which refuses it in words before anything starts. Any other seat, on the model
+    /// its runtime resolved the choice to.
     /// </summary>
-    internal static string? SeatModelOn(string? declaredClass, string? chosen, string? resolved) =>
+    internal static string? SeatModelOn(string? declaredClass, string? chosen, string? resolved, Func<string, bool>? offered = null,
+        Func<string, string?>? byDefault = null) =>
         declaredClass is { } declared && BrokerSeat.IsVerified(declared)
-            ? chosen is { Length: > 0 } own ? own : BrokerSeat.ModelOf(declared)
+            ? chosen is { Length: > 0 } own && (offered is null || offered(own)) ? own : byDefault?.Invoke(declared) ?? BrokerSeat.ModelOf(declared)
             : resolved;
 
     /// <summary>
@@ -2018,21 +2024,21 @@ public sealed partial class AppHost : IAsyncDisposable
 
     /// <summary>
     /// THE CLOSED LIST OF SEATS A CHIEF MAY BE APPOINTED ON: the runtime the setup prepared, with — where that runtime has the broker class
-    /// the chief runs in — each model of the verified catalog (<c>U-seat-models</c>), else each model this build prices on it; a list of
+    /// the chief runs in — each model it is offered now (<see cref="OfferedModels"/>), else each model this build prices on it; a list of
     /// presses, never a box a scroll could change. Empty before a runtime is chosen.
     /// </summary>
     internal IReadOnlyList<ChiefSeat> ChiefSeats()
     {
         var runtime = Gateway.Settings.SelectedRuntimeId;
         if (runtime is not { Length: > 0 } || !KnownRuntime(runtime)) return [];
-        if (BrokerSeat.Offers(runtime)) return [.. BrokerSeat.Models.Select(m => new ChiefSeat(runtime, m))];
+        if (BrokerSeat.Offers(runtime)) return [.. OfferedModels().Select(m => new ChiefSeat(runtime, m))];
         return [.. ModelChoices.Where(m => m.Model.Length > 0).Select(m => new ChiefSeat(runtime, m.Model)).DistinctBy(c => c.Model)];
     }
 
     // ---- the owner's switch of a position's model (U-seat-models; R25 D8; AUTH-001: in-process only) ------------------------------
 
     /// <summary>
-    /// THE CLOSED LIST OF MODELS <paramref name="position"/> MAY BE SWITCHED TO: the verified catalog's, default first, for a position that
+    /// THE CLOSED LIST OF MODELS <paramref name="position"/> MAY BE SWITCHED TO: those it is offered now (<see cref="OfferedModels"/>), for a position that
     /// runs on a verified seat (broker, cell); none for any other — the legacy pair's model is the Owner page's, and a seat the catalog does
     /// not govern has no list here. Offered whether or not a board seat is active (the board has no act for a position's model, so it
     /// stays his: the orchestrator's ruling of 2026-11-13). Empty while the class cannot be read. Never throws.
@@ -2042,7 +2048,7 @@ public sealed partial class AppHost : IAsyncDisposable
         try
         {
             if (CouncilRoles.IsKnown(position) || TestHostPuppet(position)) return [];
-            return DeclaredSeatClass(position) is { } declared && BrokerSeat.IsVerified(declared) ? BrokerSeat.Models : [];
+            return DeclaredSeatClass(position) is { } declared && BrokerSeat.IsVerified(declared) ? OfferedModels() : [];
         }
         catch (Exception) { return []; }
     }
@@ -2057,7 +2063,7 @@ public sealed partial class AppHost : IAsyncDisposable
         string? runtime;
         try { runtime = SeatRuntimeFor(position) ?? Gateway.Settings.SelectedRuntimeId; }
         catch (Exception) { runtime = Gateway.Settings.SelectedRuntimeId; }
-        var was = org.ChooseSeatModel(position, model, BrokerSeat.IsCatalogModel, runtime, KnownRuntime, DateTimeOffset.UtcNow);
+        var was = org.ChooseSeatModel(position, model, m => BrokerSeat.IsOffered(m, VerifiedSeat()), runtime, KnownRuntime, DateTimeOffset.UtcNow);
         // WHATEVER STOOD IT ASIDE WAS ABOUT THE SEAT IT JUST LEFT: its next look is now.
         Mission?.SeatChanged(position);
         return $"You set {position} to run on {BrokerSeat.ModelWords(model)}" +
@@ -2178,6 +2184,8 @@ public sealed partial class AppHost : IAsyncDisposable
         // THE ACTIVATION GATE'S FACTS, FOR A HIRE THAT WOULD ACTIVATE ITSELF (U-org-autonomy item 2): the register's own read, so a hire is
         // asked exactly what its every launch will be asked.
         Gateway.SeatFactsOf = role => _seats.Read(role);
+        // AND THE MODELS A HEAD MAY HIRE ON (U-model-roster): the account's list, a read only.
+        Gateway.SeatOffer = SeatOfferNow;
         ReportAiActivity();
     }
 
@@ -2455,6 +2463,8 @@ public sealed partial class AppHost : IAsyncDisposable
                 _ = MaterialPass(pass, ct);
 
                 _ = SeatSignInPass(pass, ct);
+                // THE MODELS THE ACCOUNT OFFERS (U-model-roster): looked at every pass, read when due.
+                _ = RosterPass(DateTimeOffset.UtcNow, ct);
                 _ = EvidencePass(pass, ct);
 
                 // Once at startup, then every five minutes. A day that ended while this machine was
@@ -3397,6 +3407,10 @@ public sealed partial class AppHost : IAsyncDisposable
             var floors = host.Gateway is { } gateway ? RewakeFloorsOf(gateway.Policy) : RewakeFloors.From(null, null);
             return new OrgStore(db).OwnWakeDue(role, asked, floors, now);
         }
+
+        /// <summary>How often a free executor works on an idea of its own, from the policy IN FORCE (<c>U-own-ideas</c>; <see cref="OrgStore.OwnIdeaEvery"/>).</summary>
+        public TimeSpan? OwnIdeaEvery(string position) =>
+            host._db is { } db && host.Gateway is { } gateway ? new OrgStore(db).OwnIdeaEvery(position, RewakeFloorsOf(gateway.Policy)) : null;
 
         /// <summary>The chief's backstop, from the security board's policy IN FORCE (R30 D21, <c>U-chief-moves</c>; <see cref="OrgStore.ChiefFloor"/>).</summary>
         public TimeSpan? ChiefFloor(string position, DateTimeOffset now, Func<string, bool> mayTurn)

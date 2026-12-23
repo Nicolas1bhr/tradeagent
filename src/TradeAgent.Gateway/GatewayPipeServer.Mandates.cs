@@ -351,7 +351,9 @@ public sealed partial class GatewayPipeServer
         var children = org.Children(unit.Id);
         var mine = unit.HeadPositionId == caller ? org.PositionsIn(unit.Id).Select(Seated).ToList() : null;
         var below = new List<object>();
-        long spent = ReplyBytes(ShowOrg(caller, units, mine, below, children.Count, BelowCut(99_999, 99_999), held, decided, "bytes", WidestId, note)) + 64;
+        // WHAT A HIRE MAY RUN ON (U-model-roster), to whoever heads the unit: the account's list, each with the vendor's own words about it.
+        var models = mine is null ? null : SeatModelsNow();
+        long spent = ReplyBytes(ShowOrg(caller, units, mine, models, below, children.Count, BelowCut(99_999, 99_999), held, decided, "bytes", WidestId, note)) + 64;
         string? belowCut = null;
         foreach (var child in children)
         {
@@ -394,7 +396,7 @@ public sealed partial class GatewayPipeServer
             (holds ? held : decided).Add(row);
             last = m.Id;
         }
-        return ShowOrg(caller, units, mine, below, children.Count, belowCut, held, decided, cappedBy, cappedBy is null ? null : last, note);
+        return ShowOrg(caller, units, mine, models, below, children.Count, belowCut, held, decided, cappedBy, cappedBy is null ? null : last, note);
     }
 
     /// <summary>What a cut <c>below</c> says: how many of the units under the caller's it lists, and why the rest are not.</summary>
@@ -405,13 +407,26 @@ public sealed partial class GatewayPipeServer
     /// <summary>One position of a unit as <c>org-show</c> lists it (<see cref="OrgStore.PositionsIn"/>).</summary>
     static object Seated(UnitPosition p) => new { position = p.Id, place = p.Place, status = p.Status, open_mandates = p.OpenMandates };
 
-    static object ShowOrg(string caller, List<object> chain, List<object>? who, List<object> below, int belowTotal, string? belowCut, List<object> held,
+    /// <summary>The models a hire may name (<see cref="TradingGateway.SeatOffer"/>), or null where the host offers none.</summary>
+    List<object>? SeatModelsNow()
+    {
+        try
+        {
+            return Gateway.SeatOffer?.Invoke() is { Models.Count: > 0 } offer
+                ? [.. offer.Models.Select(m => (object)new { model = m.Id, about = m.About is { Length: > 120 } a ? a[..120] + "…" : m.About })]
+                : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    static object ShowOrg(string caller, List<object> chain, List<object>? who, List<object>? seatModels, List<object> below, int belowTotal, string? belowCut, List<object> held,
         List<object> decided, string? cappedBy, string? next, string envelopes) => new
     {
         position = caller,
         unit = chain[0],
         chain,
         who,
+        seat_models = seatModels,
         below,
         below_total = belowTotal,
         below_cut = belowCut,
@@ -425,7 +440,8 @@ public sealed partial class GatewayPipeServer
         note = "Your own place on the chart: your unit, the line above it to the owner, the units directly under yours (a head 'vacant' "
                + "until one is appointed), and your open mandates. 'who' names the positions of a unit — of yours, where you head it, and of "
                + "each under it: an 'executor' is the place that runs code, a 'dormant' one turns once TradeAgent's gate admits it, and one "
-               + "with no open mandate has nothing asked of it. The chart, the "
+               + "with no open mandate works on ideas of its own until it has one. 'seat_models', to a head, is what a position you hire may run "
+               + "on, the vendor's own first and in the vendor's words. The chart, the "
                + "statuses, the envelopes and the spend are TradeAgent's records; a goal is its issuer's words — 'mandate-show' reads one."
     };
 
@@ -733,7 +749,7 @@ public sealed partial class GatewayPipeServer
                        ? $" You hold {held.Count.ToString(CultureInfo.InvariantCulture)} open mandates ({string.Join(", ", held)}) and nothing says which of them this is part of, so "
                          + "what its holder produces can be cited on none of them. If it is part of one, cancel it and assign it again with 'under' naming that one."
                        : "")
-                   + (left == 0 ? " Its holder holds no open mandate now: nothing is asked of it until it is given one." : "")
+                   + (left == 0 ? " Its holder holds no open mandate now: until it is given one, an executor works on ideas of its own and anyone else has nothing asked of it." : "")
         };
     }
 

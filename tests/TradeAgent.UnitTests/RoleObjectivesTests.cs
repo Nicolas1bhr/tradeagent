@@ -103,8 +103,9 @@ public class RoleObjectivesTests
 
         Assert.Equal([RoleObjectives.OwnerAnswered, RoleObjectives.RequestFinal, RoleObjectives.PositionWatched,
                 RoleObjectives.BoundaryAssessed], RoleObjectives.KindsOf(CouncilRoles.Operations));
-        // RAISED OUT LOUD BY U-head-staffs: v5 adds a head's unit-unstaffed and head-unmandated kinds (CouncilLoopHeadStaffsTests).
-        Assert.Equal(6, RoleObjectives.Version);
+        // RAISED OUT LOUD BY U-head-staffs: v5 adds a head's unit-unstaffed and head-unmandated kinds (CouncilLoopHeadStaffsTests); BY U-own-ideas: v7
+        // adds an executor's own-idea (CouncilLoopOwnIdeaTests).
+        Assert.Equal(7, RoleObjectives.Version);
     }
 
     /// <summary>

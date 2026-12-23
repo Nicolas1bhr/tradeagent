@@ -336,7 +336,7 @@ public class OrgLedgerTests
             // `org-tilt` (`trade org tilt`) re-splits ONE currency of a child unit's share — a unit whose parent the caller heads — behind
             // OrgVerbCaller and OrgStore.Tilt's checks. Neither names a seat, a head, a parent or a position.
             [Ops.OrgCharter] = ("trade org charter", ["kind", "ai_share", "rationale", "forecasts", "refs", "options", "collapse_by", "trial_share", "verdict_share"]),
-            [Ops.OrgHire] = ("trade org hire", ["unit", "rationale", "forecasts", "head", "refs", "options"]),
+            [Ops.OrgHire] = ("trade org hire", ["unit", "rationale", "forecasts", "head", "runs_on", "refs", "options"]),
             // REVISITED, OUT LOUD, BY U-org-verbs-d (declared): THREE more ops write the chart — `org-retire`, `org-close`, `org-merge`,
             // behind OrgVerbCaller and OrgStore's own checks (the rights matrix, the fourteen-day life, the weekly throttle). None is
             // mutating; each names only its target — a position to retire, a unit to close, a unit and its sibling — never a seat, a

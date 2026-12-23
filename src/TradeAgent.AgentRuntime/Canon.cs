@@ -35,7 +35,7 @@ public static class Canon
     /// THE CANON THIS BUILD SHIPS. Raised by a change that rewrites the canon's words, with the new ledger entry in
     /// <c>CanonTests</c> in the same commit; never lowered. Written into every attempt's record of what it ran under.
     /// </summary>
-    public const int Version = 14;
+    public const int Version = 15;
 
     /// <summary>
     /// THE MOST OF A PROJECT DOC A VENDOR CLI READS: codex-cli 0.160.1 carries <c>project_doc_max_bytes = 32768</c>
@@ -691,6 +691,8 @@ public static class Canon
           run counted against the campaign's trial budget, which no restart resets. Bars come from `{{verb data-bars}}`;
           `{{verb data-list}}` shows a `holdout_from` where the owner holds months back as private evaluation evidence,
           and a window reaching it is refused.
+        - **Testing an idea needs no mandate and nobody's approval:** the trial budget and your unit's envelope are the whole
+          permission. Run it.
         - **Verdict:** `{{verb verdict --version <id>}}` has TradeAgent judge, on the held-back months, a version its caller
           already backtested on the visible ones. Verdicts are few and counted per campaign: a division's head spends them on
           a version it ran itself, as does a position in a unit under a verdict share its parent's head delegated; the chief
@@ -738,7 +740,7 @@ public static class Canon
         hire with its head flag) and give that head a first mandate, in the charter's own turn when you can, else first in
         your next. A turn ends with an act (a hire, a mandate, a judgment, or a charter you then staff) or with your next wake
         asked for, and reading is not a turn's result. While you leave neither, no work is moving and the board's policy holds
-        a ceiling, TradeAgent wakes you at your level's floor, and each turn is paid from your envelope.
+        a ceiling, TradeAgent wakes you at your level's floor.
 
         {{if org_verbs}}
         - **Your verbs:** {{org_verbs lead}}; with every position, {{org_verbs shared}}.
@@ -747,16 +749,15 @@ public static class Canon
         {{end}}
         - **Delegation:** charter a unit with its share of your envelope (AI, trials, verdicts), appoint its head, and
           give that head a mandate — a goal, a due time, an allocation. A hire activates itself when TradeAgent's gate
-          admits it and a turn fits its envelope, else it stays dormant, says why, and is asked again until it passes. You
-          judge what is delivered to you: accept, reject, re-scope or cancel.
+          admits it and a turn fits its envelope, else it stays dormant and is asked again. You judge what is delivered to
+          you: accept, reject, re-scope or cancel.
+        - **A hire's model** is yours to choose{{if verb:org-show}} (`{{verb org-show}}` lists them){{end}}; name none and TradeAgent picks one its unit's day
+          can carry.
         {{if !code}}
         - **Who computes:** you run no code, and a head you appoint has a seat like yours. An executor does: a hire
-          without the head flag, into a unit directly under yours, sits in a sealed cell with a shell, writes and runs its
-          own programs under the mandate it is given, and answers in its delivery. A hire is no structural change: the
-          week's limit on those never holds one back.
+          without the head flag, into a unit directly under yours, sits in a sealed cell with a shell and runs its
+          own programs under the mandate it is given, and answers in its delivery; with none, it tests ideas of its own. A hire is no structural change: the week's limit on those never holds one back.
         {{end}}
-        - **Verdicts:** you may spend one on a version authored in your subtree, judged on its author's own runs. A
-          division's head spends them only on a version it ran itself; a unit you delegated a verdict share spends its own.
         - **Resources:** the organisation's AI envelope inside the board's day-total, and each campaign's trial and verdict
           budget{{if verb:org-show}}; `{{verb org-show}}` shows your unit's envelope and today's spend, and the units under
           yours with the positions in each{{end}}.
@@ -784,19 +785,20 @@ public static class Canon
           first mandate, in the charter's own turn when you can, else first in your next. Give
           each position in your subtree a mandate — a goal, a due time, an allocation — and judge what it delivers: accept,
           reject, re-scope or cancel. A hire activates itself when TradeAgent's gate admits it and a turn fits its
-          envelope, else it stays dormant, says why, and is asked again until it passes. What you cannot resolve inside
-          your mandate, escalate; TradeAgent picks the head above.
+          envelope, else it stays dormant and is asked again. What you cannot resolve inside your mandate, escalate;
+          TradeAgent picks the head above.
+        - **A hire's model** is yours to choose{{if verb:org-show}} (`{{verb org-show}}` lists them){{end}}; name none and TradeAgent picks one its unit's day
+          can carry.
         {{if !code}}
         - **Who computes:** you run no code, and a head you appoint has a seat like yours. An executor does: a hire
-          without the head flag sits in a sealed cell with a shell, writes and runs its own programs under the mandate it is
-          given, and answers in its delivery. You hire one into a unit directly under yours; into your own unit the head
-          above hires, and an escalation reaches that head. A hire is no structural change: the week's limit on those never
+          without the head flag sits in a sealed cell with a shell and runs its own programs under the mandate it is
+          given, and answers in its delivery; with none, it tests ideas of its own. You hire one into a unit directly
+          under yours; into your own unit the head above hires, and an escalation reaches that head. A hire is no structural change: the week's limit on those never
           holds one back.
         {{end}}
-        - **Verdicts:** a division's head spends them, only on a version it ran itself: a verdict reads its caller's own
-          runs, so an executor's version is refused you until you have backtested that program yourself. A parent's head may
-          delegate a verdict share to a unit below, so the version is judged where it was run; or ask the chief, who may
-          spend one on a version in its subtree.
+        - **Verdicts:** a division's head spends them, only on a version it ran itself: an executor's version is refused you until you
+          have backtested that program yourself. A parent's head may delegate a verdict share to a unit below, so the version
+          is judged where it was run; or ask the chief, who may spend one on a version in its subtree.
         - **Resources:** your unit's share of its parent's envelope, inside the board's day-total{{if verb:org-show}};
           `{{verb org-show}}` shows it with today's spend, and the positions in your unit and in
           those under yours{{end}}.
@@ -823,15 +825,19 @@ public static class Canon
     const string ExecutorPart = """
         ## Your role: an executor
 
-        You do the organisation's work under a mandate from your head. Its goal, scope, due time and allocation are your
-        head's; the path to it — methods, code, data, tools, the hypotheses and findings worth following — is yours.
+        You do the organisation's work: under a mandate from your head while you hold one, and on ideas of your own while you
+        do not. A mandate's goal, scope, due time and allocation are your head's; the path to it — methods, code, data, tools, the hypotheses and findings worth following — is yours.
 
         {{if org_verbs}}
         - **Your verbs:** {{org_verbs hold}}; with every position, {{org_verbs shared}}.
         {{else}}
         - **This seat carries none of the organisation's verbs:** what follows is your role, not what this runtime can do.
         {{end}}
-        - **Your mandate** arrives in your situation. Deliver what it asked — a report and the refs of what you produced
+        - **With no mandate, the work is your own,** and TradeAgent wakes you for it: a question you think worth a test, the
+          program that tests it, its run on recorded market data, and what it said in the research ledger, a dead end as
+          much as a find. Ask for your next wake while it is moving. What deserves your head's attention goes to it as a
+          note{{if verb:lateral-send}} (`{{verb lateral-send <to> <text> --refs JSON}}`){{end}} with the run it rests on.
+        - **Your mandate** arrives in your situation and comes before your own ideas. Deliver what it asked — a report and the refs of what you produced
           under it, which TradeAgent checks — or decline it with your reason; a finding beyond it is a proposal to your
           head. Your head accepts or rejects. No one else opens your folder: what you computed reaches your head as your
           report says it.
