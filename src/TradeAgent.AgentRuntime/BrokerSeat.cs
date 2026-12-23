@@ -16,6 +16,8 @@ namespace TradeAgent.AgentRuntime;
 /// runs in a <c>codex-code-mode-host</c> child of the codex that holds the sign-in (Law 2, § 2.8). So the class keeps the host disabled,
 /// pins a model it runs with classic tools — gpt-6-luna on the app's catalog without its <c>code_mode_only</c> (<c>U-cell-model-catalog</c>) —
 /// and refuses any surface offering <c>exec</c> (<see cref="NeverOffered"/>); the CLI class runs the host (<c>U-cli-code-mode</c>).
+/// <b>Which model is the account's to say since <c>U-model-roster</c></b> (<see cref="ModelRoster"/>): the names below stand only until its list has been
+/// read, and the edits and checks that make a model safe here are a rule over any entry of that list, never a fact about two names.
 /// <b>Why a verified surface.</b> codex lists no offered tools itself, and a runtime update or the account's
 /// default model changes them, so before every launch the app reads them from a dry run against its own loopback mock
 /// (<see cref="CodexSurfaceProbe"/>), cached by binary, argument template and model, and refuses anything but the expected set.</para>

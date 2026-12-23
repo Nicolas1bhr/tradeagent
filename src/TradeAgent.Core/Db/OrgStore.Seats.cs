@@ -9,8 +9,9 @@ public sealed partial class OrgStore
     /// per-turn allowance, all four columns in one write with one <c>org_event</c> <see cref="OrgEventKind.Seated"/> whose decider is
     /// <see cref="OrgDecider.Owner"/> and whose detail the app composes from the validated values.
     ///
-    /// <para><b>In-process only (AUTH-001).</b> No pipe op, no door verb and no <c>trade</c> verb reaches it: an agent that wants a
-    /// stronger or a cheaper seat has nowhere to ask. Its control on the Org page arrives with O7 (<c>U-org-surface</c>); until then
+    /// <para><b>In-process only (AUTH-001).</b> No pipe op, no door verb and no <c>trade</c> verb reaches it: a STANDING position's seat is not an agent's to
+    /// move, its own least of all. A head names the model of a position in the hire that makes it, among those the account offers
+    /// (<see cref="HireSeat"/>, <c>U-model-roster</c>), and there it ends. Its control on the Org page arrives with O7 (<c>U-org-surface</c>); until then
     /// every position without a seat runs on today's sources.</para>
     ///
     /// <para><b>Validated, each refused by name, nothing written:</b> a position the chart holds and has not ended; never the legacy pair,
