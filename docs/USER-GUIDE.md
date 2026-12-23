@@ -918,6 +918,13 @@ you have never opened and TradeAgent never mentions — so the model spending yo
 one that file happened to name. The card's cost line now says which model is running, beside what it
 has spent.
 
+**Which models the organisation runs on.** TradeAgent reads the list of models your own AI account offers, after each start and
+every six hours, and tries each one before using it: a model joins only if it is given exactly the tools that kind of seat may have.
+The Activity page says which ones joined. A position you have chosen no model for runs on the strongest one its unit's daily
+allowance can carry at least four turns of; the heads choose for whom they hire, and the "Run on…" buttons on the Organisation page
+stay yours. If your account stops offering a model you chose, that position goes on with TradeAgent's own choice and the Activity
+page says so. With an API key, which bills real money, only models TradeAgent knows a price for are used.
+
 **Where the money figure comes from.** TradeAgent works the cost out from two things: the token
 counts the AI assistant reports at the end of each turn, and a price per million tokens.
 
