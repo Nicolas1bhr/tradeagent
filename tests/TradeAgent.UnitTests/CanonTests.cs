@@ -404,7 +404,18 @@ public class CanonTests(ITestOutputHelper log) : IDisposable
         (14, "org:chief", "40b9eb623d3bad540d949a03af5908711ba256af20a5303f3312a2e206e4d00a"),
         (14, "org:head", "fb666946e0332020bc685f5e34d1b283eb19484f219f74c83882d4dc70d32d2e"),
         (14, "org:staff", "ce196eaf3bc7b03be2fad51213c2b8977d6b8558d52d76dd6a163651269e5059"),
-        (14, "org:executor", "955213487a10f81db5f6352dbd49cc3a6a8ff80433a49398d75af7d7eb11b487")
+        (14, "org:executor", "955213487a10f81db5f6352dbd49cc3a6a8ff80433a49398d75af7d7eb11b487"),
+        // v15 (U-own-ideas, U-model-roster): every organisation position is told that testing an idea needs no mandate and nobody's approval — the budgets
+        // are the permission; an executor that with no mandate the work is its own and TradeAgent wakes it for that; the chief and a head that their
+        // executors do so, and that a hire's model is theirs to choose. The chief's own verdict line, which said what the shared part says, and a few words
+        // of the head's are gone, so the canon keeps its size. The pair's are v10's.
+        (15, CouncilRoles.Operations, "ffdf8a622320bf34f5af6fb33fc61a9fa7a239eda2609c95eee01a14dce9b587"),
+        (15, CouncilRoles.Research, "3438e66624b16db5751c1f38b08cb6862cc38e69dec6568ee49af546d9d484d3"),
+        (15, "org", "26d2ea1001c5f5330abb2c69edab9b9f2d9eba6bc4dd91ed7bcc1c9bf7c28f58"),
+        (15, "org:chief", "80c01e7780274f9f5202397870ac9b417272209011a4d9d51fee43cd20ef17c9"),
+        (15, "org:head", "26f4311eaa2926a86bdd8107423a193acebc6ebb95497d367857c4dcf23ef37a"),
+        (15, "org:staff", "612cc1661bd3eb6ceab229fa069576ee438de0acee37637294452f1fe022dac0"),
+        (15, "org:executor", "002f57bbe3a81ffac27065c1f6862da313662b60916bd5db156c0a1db84ec889")
     ];
 
     /// <summary>

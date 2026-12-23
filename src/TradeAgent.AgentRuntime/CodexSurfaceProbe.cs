@@ -56,8 +56,8 @@ public sealed class CodexSurfaceProbe : ISurfaceProbe
     public Task<IReadOnlyList<string>> OfferedAsync(SurfaceAsk ask, CancellationToken ct)
     {
         var seat = ask.Manifest.Seat ?? throw new InvalidOperationException($"{ask.Manifest.DisplayName} has no seat profile");
-        // THE SHIPPED CATALOG, HELD TO ITS PIN (U-cell-model-catalog): the bytes a launched seat's home holds, or no dry run at all.
-        var (catalog, refusal) = SeatProfile.ShippedCatalog(seat);
+        // THE CATALOG IN FORCE (U-cell-model-catalog; U-model-roster): the bytes a launched seat's home holds, or no dry run at all.
+        var (catalog, refusal) = SeatProfile.CatalogInForce(seat);
         if (refusal is not null) throw new InvalidOperationException(refusal);
         return OfferedAsync(ask, catalog, ct);
     }

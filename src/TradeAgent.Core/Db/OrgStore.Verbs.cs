@@ -84,7 +84,13 @@ public sealed record CeilingEnvelope(string Ceiling, decimal Envelope);
 /// </summary>
 public sealed record HireRequest(
     string Caller, string? Attempt, string UnitId, bool AsHead, string Rationale, IReadOnlyList<string> Options,
-    IReadOnlyList<OrgRef> Refs, IReadOnlyList<ForecastClaim> Forecasts);
+    IReadOnlyList<OrgRef> Refs, IReadOnlyList<ForecastClaim> Forecasts, HireSeat? Seat = null);
+
+/// <summary>
+/// THE SEAT A HEAD HIRES ON (<c>U-model-roster</c>): the runtime and model, both already held to what the host offers. Its turn allowance is the
+/// policy's, never the head's, and the owner's own press still moves it (<see cref="OrgStore.ChooseSeatModel"/>).
+/// </summary>
+public sealed record HireSeat(string Runtime, string Model);
 
 /// <summary>
 /// What a hire wrote: the position — ACTIVE where it activated itself (<c>U-org-autonomy</c>), dormant otherwise — its <c>hire</c> decision,
@@ -410,6 +416,15 @@ public sealed partial class OrgStore
         var eventId = Event(now, unit.Id, id, OrgEventKind.Hired, r.Caller,
             $"position={id} unit={unit.Id} as={(r.AsHead ? "head" : "member")} status={OrgPositionStatus.Dormant} home={home} "
             + $"decision={decision.Id} {route}");
+
+        // THE MODEL ITS HEAD CHOSE (U-model-roster), in the hire's own write and before the gate prices a turn of it: its `seated` event names the head
+        // who decided it. None chosen writes nothing, and the host's default stands.
+        if (r.Seat is { } seat)
+        {
+            var allowance = PolicyAllowance();
+            if (SeatRefusal(seat.Runtime, seat.Model, allowance.InputTokens, allowance.OutputTokens, _ => true) is { } badSeat) throw Refused(badSeat);
+            WriteSeat(unit.Id, id, seat.Runtime, seat.Model, allowance.InputTokens, allowance.OutputTokens, r.Caller, now, recorded: true);
+        }
 
         // THE GATE, ASKED OF THE POSITION NOW ON THE CHART: an answer that throws is a refusal, and the hire stands dormant either way.
         string? dormant;

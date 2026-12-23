@@ -63,7 +63,8 @@ public partial class OrgAssignmentTests
     /// <summary>
     /// AN ISSUER IS TOLD WHAT ONE TURN OF ITS HOLDER RESERVES, AND A DECIDER WHAT IT LEFT ITS HOLDER WITH. An allocation below one turn is written as it always
     /// was, and its answer now says no turn of it will be admitted — no caller could know the price, and it learnt of it from an escalation, a turn later.
-    /// Closing the last mandate an executor holds says nothing is asked of it now: it has no clock, and its head's next packet may be a day away.
+    /// Closing the last mandate an executor holds says what it is left with: ideas of its own, until it is given another (<c>U-own-ideas</c>; before it,
+    /// "nothing is asked of it", because it had no clock).
     /// <para>RED at base: "The given key was not present in the dictionary" — neither figure was in any answer.</para>
     /// </summary>
     [Fact]
@@ -89,11 +90,11 @@ public partial class OrgAssignmentTests
 
         var first = await Said(Frame(Ops.MandateCancel, ("mandate", narrow.GetProperty("mandate").GetString()!), ("why", "it had no room for a turn")), Head);
         Assert.Equal(1, first.GetProperty("holder_open_mandates").GetInt32());
-        Assert.DoesNotContain("nothing is asked of it", first.GetProperty("note").GetString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("works on ideas of its own", first.GetProperty("note").GetString(), StringComparison.Ordinal);
         var delivered = await Said(Frame(Ops.MandateDeliver, ("mandate", roomy.GetProperty("mandate").GetString()!), ("report", "the skew leads by one hour")), Member);
         var accepted = await Said(Frame(Ops.MandateAccept, ("delivery", delivered.GetProperty("delivery").GetString()!)), Head);
         Assert.Equal(0, accepted.GetProperty("holder_open_mandates").GetInt32());
-        Assert.Contains("nothing is asked of it until it is given one", accepted.GetProperty("note").GetString(), StringComparison.Ordinal);
+        Assert.Contains("until it is given one, an executor works on ideas of its own", accepted.GetProperty("note").GetString(), StringComparison.Ordinal);
     }
 
     // ---- item 1: mandate-rescope -----------------------------------------------------------------------------------

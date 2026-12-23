@@ -259,6 +259,12 @@ public sealed class SeatPlan
     public string[] McpArgs { get; set; } = [];
 
     /// <summary>
+    /// The CLI's own list of the models its sign-in is offered, as JSON (<c>U-model-roster</c>; <see cref="ModelRoster"/>), or empty for a runtime
+    /// that has none: its verified seats then run on the shipped catalog. This build's own for a verified class, as its other reports are.
+    /// </summary>
+    public string[] ModelListArgs { get; set; } = [];
+
+    /// <summary>
     /// THE MCP SERVERS THE APP ITSELF CONFIGURES, BY SEAT CLASS: none for the CLI class, so any server is refused; the app's own
     /// door, alone, for the broker.
     /// </summary>
@@ -1247,6 +1253,9 @@ public static class RuntimeCatalog
                     [SeatPlan.CellClass] = [.. CodexCliFeatures.Except(["code_mode_host", "sleep_tool"], StringComparer.Ordinal)]
                 },
                 McpArgs = ["mcp", "list", "--json"],
+                // THE MODELS THE SIGN-IN IS OFFERED (U-model-roster): without `--bundled`, codex asks the account's own list and prints it as JSON,
+                // falling back to its bundled one where it cannot (vendor cli/src/main.rs:2068-2100 at rust-v0.160.1, read in the source).
+                ModelListArgs = ["debug", "models"],
                 McpAllowlist = new(StringComparer.Ordinal)
                 {
                     [SeatPlan.CliClass] = [],

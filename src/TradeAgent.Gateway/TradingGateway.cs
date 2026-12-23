@@ -2788,6 +2788,12 @@ public sealed partial class TradingGateway : IAsyncDisposable
     public Func<AiActivity>? Ai { get; set; }
 
     /// <summary>
+    /// THE MODELS A NEW POSITION MAY BE HIRED ON (<c>U-model-roster</c>), as the host reads its account's list: what <c>org-hire</c>'s <c>runs_on</c> is held
+    /// to and what <c>org-show</c> lists to a head. Null, or a null answer, is a host that offers no choice: a hire that names a model is refused.
+    /// </summary>
+    public Func<SeatOffer?>? SeatOffer { get; set; }
+
+    /// <summary>
     /// EACH UNIT OF A POSITION'S FUNDING CHAIN, its AI envelope and today's spend, as the host that meters launches resolves them
     /// (<c>U-org-verbs-a</c>, <c>org-show</c>): nearest unit first, ending at the root, or null where it cannot say. A delegate set by
     /// the app for the reason <see cref="Ai"/> is one — the gateway never learns the loop, the cap or the split; it shows what it is

@@ -849,7 +849,7 @@ public static class GatewaySchema
                 new("after_minutes", "number", true, "How long from now to be woken, in whole minutes above zero.")
             ]),
 
-        new(Core.Ops.OrgHire, "trade org hire <unit> <rationale> --forecasts JSON [--head true] [--refs JSON] [--options JSON]", false,
+        new(Core.Ops.OrgHire, "trade org hire <unit> <rationale> --forecasts JSON [--head true] [--runs-on MODEL] [--refs JSON] [--options JSON]", false,
             "HIRE A POSITION into a unit whose PARENT you head (a team's head does not grow its own team; its parent's head does): an "
             + "EXECUTOR — a member, whose seat is a sealed workspace with a shell, the one place code and the owner's kit run — or, with "
             + "'head': true, the unit's VACANT head, whose seat has no shell (replacing a head is a different operation, not this one). The "
@@ -869,6 +869,8 @@ public static class GatewaySchema
                 new("rationale", "string", true, "Why — written as your own 'decision' entry in the research ledger, marked claim."),
                 new("forecasts", "string", true, ForecastsArg + " At least one."),
                 new("head", "string", false, "true to appoint the new position to the unit's vacant head; false (a member, an executor) when omitted."),
+                new("runs_on", "string", false, "The model it runs on: one of 'seat_models' in org-show, where a head reads what the account offers now. "
+                    + "Omitted, TradeAgent picks the first of them its unit's day can carry four turns of. A stronger model costs more of the unit's envelope a turn."),
                 new("refs", "string", false, "A JSON list of {\"kind\": run | promotion | delivery | …, \"id\"}: the current work the hire earns its place on."),
                 new("options", "string", false, "A JSON list of the options you weighed, in your words; the act itself when omitted.")
             ]),
