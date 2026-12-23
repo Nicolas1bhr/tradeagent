@@ -425,14 +425,15 @@ public class OrgRightsTests
     // ---- (i) no objective -------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// (i) GUARD: A THIRD POSITION THAT HEADS NOTHING HOLDS NO OBJECTIVE, SO NO LOOK WAKES IT. Its objectives are mandates
+    /// (i) GUARD: A THIRD POSITION THAT HEADS NOTHING HOLDS NOTHING BUT AN IDEA OF ITS OWN, AND NO EVENT OPENS MORE. Its other objectives are mandates
     /// (<c>U-org-assignments</c>); nothing open — a verdict wake raised for it, an open boundary, the owner's words — opens one
     /// for it, and the legacy pair's kinds are theirs alone. FLIPPED FOR HEADS by <c>U-org-wakes</c> (declared): a head after the
     /// legacy pair owns the owner's words addressed to it — the next test — so this guard now seats the third position as a
-    /// member.
+    /// member. FLIPPED FOR AN EXECUTOR'S OWN IDEA by <c>U-own-ideas</c> (declared, objectives v7): it was "holds no objective, so no look wakes
+    /// it"; a dormant one still holds none.
     /// </summary>
     [Fact]
-    public void A_third_position_holds_no_objective_so_no_look_wakes_it()
+    public void A_third_position_holds_only_an_idea_of_its_own_and_no_event_opens_more()
     {
         using var db = TestEnv.NewDb();
         Seat(db, Third);
@@ -445,9 +446,11 @@ public class OrgRightsTests
         Assert.Empty(RoleObjectives.KindsOf(Third));
         // FLIPPED FOR MANDATES by U-org-assignments-a (declared): a member owns the mandates it holds — and it holds none here, so
         // nothing is open for it, which is what this guard is about.
-        Assert.Equal([RoleObjectives.MandateOwed], RoleObjectives.KindsOf(Third, OrgPositionKind.Member));
-        Assert.Empty(RoleObjectives.Open(db, Third, book: null));
-        Assert.Empty(RoleObjectives.Open(db, Third, book: ["ES 1 long"]));
+        Assert.Equal([RoleObjectives.MandateOwed, RoleObjectives.OwnIdea], RoleObjectives.KindsOf(Third, OrgPositionKind.Member));
+        Assert.Equal([RoleObjectives.MandateOwed], RoleObjectives.KindsOf(Third, OrgPositionKind.Staff));
+        RoleObjective[] only = [new(RoleObjectives.OwnIdea, Third)];
+        Assert.Equal(only, RoleObjectives.Open(db, Third, book: null));
+        Assert.Equal(only, RoleObjectives.Open(db, Third, book: ["ES 1 long"]));
 
         // The legacy pair keep theirs.
         Assert.NotEmpty(RoleObjectives.KindsOf(CouncilRoles.Operations));
